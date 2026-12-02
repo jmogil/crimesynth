@@ -2,7 +2,9 @@
 
 **crimesynth generates synthetic police-recorded crime datasets.** You set dials for the kind of data you want and describe anything else in plain words. You get back a documented, reproducible dataset: CSV tables, a codebook, verification checks, a data card, and the R script that recreates every byte.
 
-It runs as a static website on Cloudflare Pages (any static host works). The R code runs inside the visitor's browser with [webR](https://docs.r-wasm.org/webr/latest/), so the site needs no server.
+It runs as a static website on Cloudflare (any static host works). The R code runs inside the visitor's browser with [webR](https://docs.r-wasm.org/webr/latest/), so the site needs no server.
+
+**Live site: https://crimesynth.synthdata.workers.dev/**
 
 ## Three ways to generate
 
@@ -77,20 +79,11 @@ Rscript generate.R            # writes ./output
 Rscript tools/run_twice.R     # runs twice, compares checksums
 ```
 
-## Deploy (Cloudflare Pages)
+## Deployment
 
-The site is the `public/` folder. Everything else (tests, schema, examples, CI) stays in the repository but is not deployed.
+The live site is served by Cloudflare Workers (static assets) from the `public/` folder of this repository. Only `public/` is published; tests, schema, examples and CI stay in the repository. `public/_headers` sets COOP/COEP, so the site is cross-origin isolated and webR uses its faster, interruptible SharedArrayBuffer channel. This was checked on the live site in Chrome: `crossOriginIsolated` is true, and fonts, the CDN script and webR all load.
 
-1. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **Pages** → **Import an existing Git repository**.
-2. Choose this repository and select **Begin setup**.
-3. Use these settings:
-   - Production branch: `main`
-   - Framework preset: None
-   - Build command: `exit 0`
-   - Build output directory: `public`
-4. Select **Save and Deploy**. Every later push to `main` redeploys automatically, and other branches get preview URLs.
-
-`public/_headers` sets COOP/COEP, so the site is cross-origin isolated and webR uses its faster, interruptible SharedArrayBuffer channel. This was tested in Chrome: fonts, the CDN script and webR all load.
+To deploy your own copy, point any static host at `public/`. No build step is needed. On Cloudflare Pages, use build command `exit 0` and build output directory `public`.
 
 **Local development**
 
