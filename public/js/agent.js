@@ -13,7 +13,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, required: ['path', 'old_text', 'new_text'] } },
   { name: 'write_file', description: 'Create or overwrite a text file in the workspace (e.g. README.md). Do not use it to rewrite generate.R wholesale; use edit_file.',
     input_schema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
-  { name: 'run_r', description: 'Run R code in a scratch environment (webR; base R, stats and data.table available; working directory holds generate.R and output/). Printed output is returned. Use it to inspect output/*.csv or test a snippet; the dataset itself must come from run_generator.',
+  { name: 'run_r', description: 'Run R code in a scratch environment (webR; base R, stats and data.table available; working directory holds generate.R and output/). Printed output is returned. Use it to inspect output/flat/*.csv, output/extract/*.csv or output/truth/*.csv, or test a snippet; the dataset itself must come from run_generator.',
     input_schema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] } },
   { name: 'run_generator', description: 'Run generate.R twice from scratch, compare file checksums, and return the console output, verification.csv and whether the runs were identical.',
     input_schema: { type: 'object', properties: {} } },

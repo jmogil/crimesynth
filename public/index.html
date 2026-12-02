@@ -26,7 +26,7 @@
     </svg>
     <div>
       <h1>crimesynth</h1>
-      <p>Synthetic police-recorded crime data. Set the dials, describe anything else in words, and get a documented, reproducible dataset.</p>
+      <p>Synthetic police-recorded crime data: analysis-ready files or a relational police-style extract. Set the dials, describe anything else in words, and get a documented, reproducible dataset.</p>
     </div>
   </div>
   <nav aria-label="Site">
@@ -38,15 +38,20 @@
 
 <main class="layout">
   <form id="spec-form" onsubmit="return false" aria-label="Dataset specification">
-    <div class="presets" id="presets"></div>
+    <section class="quick" aria-labelledby="quick-h">
+      <h2 id="quick-h">Quick start</h2>
+      <p class="note">Pick a starting point: generate it as it is, or load its settings and adjust the dials below.</p>
+      <div class="presets" id="presets"></div>
+    </section>
+    <h2 class="dials-h">Dials</h2>
     <div id="dials"></div>
   </form>
 
   <aside class="panel" aria-label="Preview and actions">
     <div class="card">
-      <h3>Expected incidents per month</h3>
+      <h3>Expected crimes per month</h3>
       <div class="figs" id="figs"></div>
-      <div class="fig" style="min-height:210px"><svg id="chart" role="img" aria-label="Expected monthly incidents implied by the current settings"></svg></div>
+      <div class="fig" style="min-height:210px"><svg id="chart" role="img" aria-label="Expected monthly crime occurrences implied by the current settings"></svg></div>
       <p class="fig-cap">Drawn from the same intensity function the generator uses: trend × season × weekday × policy events. The generated counts will scatter around this line.</p>
       <h3 style="margin-top:14px">Offence mix</h3>
       <div class="mix" id="mix"></div>
@@ -133,6 +138,7 @@
   <p><b>Generate with Claude</b> sends your specification and free text to Claude with your API key. Claude edits the custom section of <code>generate.R</code>, runs it here in your browser, adds a check for each feature, and writes the README. Everything Claude did is saved in <code>agent_log.json</code>.</p>
   <p><b>Export for Claude</b> gives you the same starting point as a zip for Claude Code or the Claude app: no API key needed.</p>
   <p>Replicate any dataset with <code>Rscript generate.R</code>. The specification and seed fully determine the files.</p>
+  <p><b>What you get.</b> <code>output/flat/</code> holds analysis-ready tables (one row per incident, offender, victim, place; count panels; population denominators). <code>output/extract/</code> holds a relational extract in the shape of a police records system: Occurrence, OffenceType, ModusOperandi, Person, Address and PersonRelationship, plus link tables, with integer keys and non-crime occurrences alongside crimes. <code>output/truth/</code> holds what an analyst would not normally see: latent offender types, labels for every narrative, and the true value behind every injected error. Offence groups follow the ANZSOC 2023 divisions, with an approximate ICCS section for international use; every name, place and code is generic.</p>
   <h2 id="privacy" style="color:var(--ink);font-size:22px">Privacy</h2>
   <p>This is a static site: there is no server, no analytics and no account. Your dials are remembered in this browser. An API key you enter is sent only to the API address shown under Advanced, and stored only if you tick Remember.</p>
   <p>All data produced here are synthetic. Parameters marked <i>illustrative</i> are placeholders, not estimates for any jurisdiction. crimesynth <span id="app-version"></span>. Code MIT; documentation CC BY 4.0.</p>

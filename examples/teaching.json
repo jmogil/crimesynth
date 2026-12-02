@@ -1,12 +1,14 @@
 {
-  "spec_version": "1.0",
+  "spec_version": "2.0",
   "title": "Messy police records (teaching)",
   "seed": 20261202,
+  "layout": "both",
   "units": [
     "incident",
     "offender",
     "victim",
-    "place"
+    "place",
+    "population"
   ],
   "size": {
     "n_incidents": 20000,
@@ -58,7 +60,8 @@
       "09": 9
     },
     "specialisation": "moderate",
-    "include_unsolved": true
+    "include_unsolved": true,
+    "multi_offence_share": 0.15
   },
   "fields": {
     "offence_type": true,
@@ -70,12 +73,59 @@
     "mo_text": true,
     "outcome": true
   },
+  "noncrime": {
+    "enabled": true,
+    "share": 0.25,
+    "annual_pct_change": 0
+  },
   "demographics": {
     "min_age": 10,
     "male_share": 0.75
   },
+  "population": {
+    "size": 1000000,
+    "annual_growth_pct": 1
+  },
+  "cohort": {
+    "prevalence_change_pct": 0,
+    "onset_shift_per_decade": 0,
+    "female_share_change_per_decade": 0
+  },
+  "groups": {
+    "enabled": false,
+    "labels": [
+      "Group A",
+      "Group B",
+      "Group C"
+    ],
+    "shares": [
+      0.8,
+      0.15,
+      0.05
+    ],
+    "offending_rr": [
+      1,
+      1,
+      1
+    ],
+    "victimisation_rr": [
+      1,
+      1,
+      1
+    ]
+  },
+  "overlap": {
+    "enabled": true,
+    "share": 0.1,
+    "youth_multiplier": 2.5,
+    "youth_age": 18
+  },
+  "co_offending": {
+    "share": 0.1,
+    "youth_multiplier": 2
+  },
   "geography": {
-    "region": "brisbane",
+    "region": "generic",
     "bbox": null,
     "n_areas_side": 10
   },
@@ -115,8 +165,15 @@
     "mo_signals": {
       "mental_health": 0.08,
       "alcohol_drugs": 0.15,
+      "cognitive_disability": 0.03,
+      "homelessness": 0.04,
+      "self_harm": 0.03,
+      "child_protection": 0.15,
       "hard_negatives": true
     }
+  },
+  "recording": {
+    "flag_completeness": 0.6
   },
   "data_quality": {
     "missing_pct": 8,

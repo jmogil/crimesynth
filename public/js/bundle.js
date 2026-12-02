@@ -2,7 +2,11 @@
 import { APP_VERSION, SOURCES, REGIONS, engineSpec, selectedDivisions } from './spec.js';
 
 const CITE = { wolfgang: 'Wolfgang, Figlio & Sellin, 1972', weisburd: 'Weisburd, 2015', townsley: 'Townsley, Homel & Chaseling, 2003',
-  farrell: 'Farrell & Pease, 1993', farrington: 'Farrington, 1986', mcdowall: 'McDowall, Loftin & Pate, 2012', gebru: 'Gebru et al., 2021' };
+  farrell: 'Farrell & Pease, 1993', farrington: 'Farrington, 1986', mcdowall: 'McDowall, Loftin & Pate, 2012', gebru: 'Gebru et al., 2021',
+  anzsoc: 'ABS, 2023', iccs: 'UNODC, 2015', chalfin: 'Chalfin, Kaplan & Cuellar, 2021', farrell15: 'Farrell, Laycock & Tilley, 2015',
+  matthews: 'Matthews & Minton, 2018', lauritsen09: 'Lauritsen, Heimer & Lynch, 2009', fosse: 'Fosse & Winship, 2019',
+  jennings: 'Jennings, Piquero & Reingle, 2012', lauritsen91: 'Lauritsen, Sampson & Laub, 1991', reiss: 'Reiss, 1988',
+  beckett: 'Beckett, Nyrop & Pfingst, 2006' };
 
 export function parseCSV(text) {
   const rows = []; let row = [], f = '', q = false;
@@ -37,17 +41,32 @@ const fmt = n => Number(n).toLocaleString('en-AU');
 const pct = x => `${+(x * 100).toFixed(1)}%`;
 
 const TABLE_NOTES = {
-  incidents: 'One row per recorded incident (the core event table; every other table derives from it).',
-  offenders: 'One row per offender identifier, with latent ground-truth flags.',
-  victims: 'One row per victim of an offence against the person.',
-  places: 'One row per place (synthetic coordinates inside the region bounding box).',
-  place_year_counts: 'Place x year panel of incident counts, zeros included.',
-  area_month_counts: 'Area x month panel of incident counts, zeros included.',
-  areas: 'Synthetic grid areas with a disadvantage quintile.',
-  policy_events: 'Ground truth: the policy or legislative events built into the series.',
-  qa_truth: 'Ground truth: every injected data-quality problem and the original value.',
-  id_truth: 'Ground truth: alias offender IDs and the person they belong to.',
-  codebook: 'Variable definitions for every table.',
+  'flat/incidents': 'One row per occurrence (crime and non-crime), with offender, victim, place and MO fields.',
+  'flat/offenders': 'One row per offender identifier, with career summaries and a latent chronic flag.',
+  'flat/victims': 'One row per victim of an offence against the person.',
+  'flat/places': 'One row per place (synthetic coordinates inside the bounding box).',
+  'flat/place_year_counts': 'Place x year panel of crime counts, zeros included.',
+  'flat/area_month_counts': 'Area x month panel of crime and non-crime counts, zeros included.',
+  'flat/areas': 'Synthetic grid areas (suburbs) with district, region and a disadvantage quintile.',
+  'flat/population': 'Synthetic resident population by year, single year of age, sex (and group).',
+  'flat/offence_codes': 'The generic offence and non-crime catalogue, with ANZSOC 2023 division and approximate ICCS section.',
+  'extract/Occurrence': 'One row per occurrence: dates, type, recorded flags, scene, outcome.',
+  'extract/OffenceType': 'One row per offence x offender within an occurrence (non-crime types included), with clearance and action.',
+  'extract/ModusOperandi': 'MO narrative per occurrence (duplicates possible when duplicate injection is on).',
+  'extract/Person': 'Every person involved: offenders, victims, subjects and other parties.',
+  'extract/Address': 'Occurrence and residential addresses (synthetic).',
+  'extract/PersonRelationship': 'Relationships between persons, mirrored (A to B and B to A).',
+  'extract/LinkOccurrencePerson': 'Who was involved in each occurrence, and how.',
+  'extract/LinkOccurrenceAddress': 'Where each occurrence happened.',
+  'extract/LinkPersonAddress': 'Residential address history of each person.',
+  'extract/Population': 'Synthetic denominators by year, age, sex (and group).',
+  'extract/OffenceCode': 'Lookup for OffenceType.OffenceCode.',
+  'truth/mo_labels': 'Ground truth: what each MO narrative mentions.',
+  'truth/person_latent': 'Ground truth: latent offender type, onset, career length and vulnerability indicators per person.',
+  'truth/policy_events': 'Ground truth: the policy or legislative events built into the series.',
+  'truth/qa_truth': 'Ground truth: every injected data-quality problem and the original value.',
+  'truth/id_truth': 'Ground truth: alias person IDs and the person they belong to.',
+  codebook: 'Variable definitions for every table (folder, table, variable, type, description).',
   verification: 'Checks that the data show what the specification asked for.',
 };
 
@@ -55,12 +74,13 @@ const TABLE_NOTES = {
 export function baseReadme({ spec, checks, runInfo, files, rows, runtimeLabel }) {
   const s = engineSpec(spec), sig = s.signals, est = selectedDivisions(s);
   const region = s.geography.region === 'custom' ? `custom box ${JSON.stringify(s.geography.bbox)}` : (REGIONS[s.geography.region]?.[0] || s.geography.region);
-  const evs = sig.policy_events;
+  const evs = sig.policy_events, co = s.cohort, g = s.groups, ms = sig.mo_signals, ext = s.layout !== 'flat', flat = s.layout !== 'extract';
+  const nInc = rows['flat/incidents'] ?? rows['extract/Occurrence'] ?? s.size.n_incidents;
   const lines = [];
   lines.push(`# ${s.title}`, '',
     '> **Synthetic data.** Every record was simulated by a computer program. No real person, incident or address is represented, and the data must not be used to make decisions about real people or places.', '',
     '## Summary', '',
-    `${fmt(rows.incidents || s.size.n_incidents)} recorded incidents, ${s.time.start_year}–${s.time.end_year}, across ${est.length} ANZSOC 2023 divisions, located in a synthetic layout of ${fmt(s.size.n_places)} places inside the ${region} bounding box. Generated with crimesynth ${APP_VERSION} (engine ${runInfo.info.engine_version || ''}) from seed ${s.seed}.`, '',
+    `${fmt(nInc)} recorded occurrences (${fmt(s.size.n_incidents)} crimes${s.noncrime.enabled ? ' plus non-crime occurrences' : ''}), ${s.time.start_year}–${s.time.end_year}, across ${est.length} offence groups aligned with the ANZSOC 2023 divisions (${CITE.anzsoc}), located at ${fmt(s.size.n_places)} synthetic places (coordinates: ${region}). Layout: ${flat && ext ? 'analysis-ready tables and a relational police-style extract' : flat ? 'analysis-ready tables' : 'relational police-style extract'}. Generated with crimesynth ${APP_VERSION} (engine ${runInfo.info.engine_version || ''}) from seed ${s.seed}.`, '',
     '## Motivation', '',
     'Created with the crimesynth base engine, without free-text features, for teaching, methods development and pipeline testing where real police records cannot be shared. Documentation follows the structure of Datasheets for Datasets (Gebru et al., 2021).', '',
     '## Composition', '', '| File | Rows | Contents |', '|---|---:|---|');
@@ -68,18 +88,25 @@ export function baseReadme({ spec, checks, runInfo, files, rows, runtimeLabel })
     const nm = f.replace(/^output\//, '').replace(/\.csv$/, '');
     lines.push(`| ${f} | ${rows[nm] != null ? fmt(rows[nm]) : ''} | ${TABLE_NOTES[nm] || ''} |`);
   }
-  lines.push('', 'Keys: `incidents.person_id` → `offenders.person_id`; `incidents.victim_id` → `victims.victim_id`; `incidents.place_id` → `places.place_id`; `area_id` links places, areas and area counts.', '',
-    '## How the data were generated', '',
-    `- **Offenders.** ${fmt(s.size.n_persons)} offenders with criminal careers anchored over the window. A latent chronic group (${pct(sig.offender_concentration.chronic_share)} of offenders) is calibrated to account for ${pct(sig.offender_concentration.offence_share)} of incidents with an identified offender. The default follows the Philadelphia birth cohort, in which 18% of offenders accounted for 52% of recorded offences (${CITE.wolfgang}). Onset ages peak in mid-adolescence with a long adult tail, giving an aggregate age–crime curve that rises to the late teens and then declines (${CITE.farrington}). Offence mixes are ${s.offence.specialisation} (Dirichlet around the overall mix).`,
-    `- **Offences.** ANZSOC 2023 divisions with relative weights ${est.map(d => `${d.code} ${d.w}`).join(', ')} (illustrative unless you set them).${s.offence.include_unsolved ? ' Division-specific shares of incidents have no identified offender (illustrative).' : ' Every incident has an identified offender.'}`,
-    `- **Time.** Daily intensity = trend (${sig.trend.annual_pct_change}% a year) × ${sig.seasonality.enabled ? `seasonal cycle (amplitude ${sig.seasonality.amplitude}, peak month ${sig.seasonality.peak_month}; seasonal cycles are common but vary by place: ${CITE.mcdowall})` : 'no seasonality'} × ${sig.weekly.enabled ? `weekend uplift of ${pct(sig.weekly.weekend_uplift)} for night-time offence types` : 'no weekly pattern'}${evs.length ? ` × ${evs.length} policy event(s): ${evs.map(e => `${e.label} (${e.date}${e.end_date ? ' to ' + e.end_date : ''}; ${e.effect}${e.level_pct ? ' ' + e.level_pct + '%' : ''}${e.slope_pct ? ', slope ' + e.slope_pct + '%/yr' : ''}; divisions ${e.divisions.length ? e.divisions.join(', ') : 'all'})`).join('; ')}` : ''}.`,
-    `- **Place.** ${sig.place_concentration.enabled ? `Place risk is gamma-distributed so that about ${sig.place_concentration.top_pct_for_half}% of places hold half of expected incidents (Weisburd found 50% of crime at 2.1–6% of street segments: ${CITE.weisburd}), with a disadvantage gradient of ${sig.place_concentration.disadvantage_effect} on the log scale.` : 'Place risk is near-uniform.'} Offence types prefer plausible place types (illustrative).${sig.near_repeat.enabled ? ` ${pct(sig.near_repeat.share)} of burglaries are near repeats within ${sig.near_repeat.max_metres} m and ${sig.near_repeat.max_days} days of an earlier burglary (${CITE.townsley}); \`near_repeat_of\` records the source incident.` : ''}`,
-    `- **Victims.** Relationship mixes by division and victim demographics are illustrative. Repeat victimisation level: ${sig.repeat_victimisation.level}; intimate-partner incidents reuse the same partner with probability ${sig.repeat_victimisation.ipv_same_partner} (${CITE.farrell}).`,
-    s.fields.mo_text ? `- **MO text.** Template narratives by division. Mental-health indicators are driven by a latent offender trait (target mention rate ${pct(sig.mo_signals.mental_health)}), alcohol/drug mentions occur in ${pct(sig.mo_signals.alcohol_drugs)} of solved incidents${sig.mo_signals.hard_negatives ? ', and about 5% carry negated mentions as hard negatives' : ''}. Flags \`mh_flag\`, \`ad_flag\`, \`neg_flag\` and \`dv_context\` are ground truth for text classifiers.` : '- **MO text.** Not requested.',
-    `- **Data quality.** Missing values ${s.data_quality.missing_pct}% (${s.data_quality.missing_mechanism}), duplicate rows ${s.data_quality.duplicate_pct}%, day/month swaps ${s.data_quality.date_error_pct}%, offender ID fragmentation ${s.data_quality.id_fragmentation_pct}%. Every injected problem is listed in qa_truth.csv.`,
+  if (flat) lines.push('', 'Keys (flat/): `incidents.person_id` and `co_offender_id` → `offenders.person_id`; `incidents.victim_id` → `victims.person_id` (a victim who is also an offender keeps their offender ID); `incidents.place_id` → `places.place_id`; `area_id` links places, areas and area counts.');
+  if (ext) lines.push('', 'Keys (extract/): `OccurrenceId` (10000001…), `PersonId` (20000001…) and `AddressId` (30000001…) join every table. `OffenceType.OffenderId` and `VictimId` → `Person.PersonId`. Link tables carry many-to-many joins. Recorded flags are “Yes” or blank, as in many police systems: blank means not recorded, not “No”. A missing time of day is recorded as 00:00:00.');
+  if (flat && ext) lines.push('', 'The two layouts describe the same events: `truth/mo_labels` and `truth/person_latent` carry both identifiers, and row order matches (incident I0000001 = OccurrenceId 10000001).');
+  lines.push('', '## How the data were generated', '',
+    `- **Offenders.** ${fmt(s.size.n_persons)} offenders with criminal careers anchored over the window. A latent chronic group (${pct(sig.offender_concentration.chronic_share)} of offenders) is calibrated to account for ${pct(sig.offender_concentration.offence_share)} of crimes with an identified offender. The default follows the Philadelphia birth cohort, in which 18% of offenders accounted for 52% of recorded offences (${CITE.wolfgang}). Onset ages peak in mid-adolescence with a long adult tail, giving an aggregate age–crime curve that rises to the late teens and then declines (${CITE.farrington}). Offence mixes are ${s.offence.specialisation} (Dirichlet around the overall mix).`,
+    `- **Birth cohorts.** ${(+co.prevalence_change_pct || +co.onset_shift_per_decade || +co.female_share_change_per_decade) ? `Offending changes by ${co.prevalence_change_pct}% per later birth year (selection within calendar-year strata, so the period trend is unchanged; cf. the debut crime hypothesis, ${CITE.farrell15}); onset shifts by ${co.onset_shift_per_decade} years per decade of birth (cf. ${CITE.matthews}); the female share of offenders changes by ${co.female_share_change_per_decade} percentage points per decade of birth (cf. ${CITE.lauritsen09}). Linear age, period and cohort effects are not jointly identified (${CITE.fosse}): recovering these parameters needs the same constraints used to build them.` : 'No cohort effects.'}`,
+    `- **Offences.** A generic catalogue of offence codes within ${est.length} groups aligned with ANZSOC 2023 divisions, each with an approximate ICCS section (${CITE.iccs}); codes and descriptions are crimesynth's own, not any jurisdiction's legislation. Group weights ${est.map(d => `${d.code} ${d.w}`).join(', ')} (illustrative unless you set them). ${pct(s.offence.multi_offence_share)} of crimes carry a second offence (illustrative).${s.offence.include_unsolved ? ' Group-specific shares of crimes have no identified offender (illustrative).' : ' Every crime has an identified offender.'}`,
+    s.noncrime.enabled ? `- **Non-crime occurrences.** ${pct(s.noncrime.share)} of all occurrences are non-crime police work (calls for service, lost and found property, traffic crashes, concern for welfare, mental health incidents, missing persons, domestic disturbances with no offence, move-on directions, referrals, warrants), trending at ${s.noncrime.annual_pct_change}% a year, with subject persons where relevant. Mix and shares are illustrative.` : '- **Non-crime occurrences.** Not included.',
+    `- **Time.** Daily intensity = trend (${sig.trend.annual_pct_change}% a year) × ${sig.seasonality.enabled ? `seasonal cycle (amplitude ${sig.seasonality.amplitude}, peak month ${sig.seasonality.peak_month}; seasonal cycles are common but vary by place: ${CITE.mcdowall})` : 'no seasonality'} × ${sig.weekly.enabled ? `weekend uplift of ${pct(sig.weekly.weekend_uplift)} for night-time offence types` : 'no weekly pattern'}${evs.length ? ` × ${evs.length} policy event(s): ${evs.map(e => `${e.label} (${e.date}${e.end_date ? ' to ' + e.end_date : ''}; ${e.effect}${e.level_pct ? ' ' + e.level_pct + '%' : ''}${e.slope_pct ? ', slope ' + e.slope_pct + '%/yr' : ''}; groups ${e.divisions.length ? e.divisions.join(', ') : 'all'})`).join('; ')}` : ''}. Reporting delays and end dates are illustrative.`,
+    `- **Place.** ${sig.place_concentration.enabled ? `Place risk is gamma-distributed so that about ${sig.place_concentration.top_pct_for_half}% of places hold half of expected crimes (50% of crime at 2.1–6% of street segments in eight cities: ${CITE.weisburd}), with a disadvantage gradient of ${sig.place_concentration.disadvantage_effect} on the log scale.` : 'Place risk is near-uniform.'} Offence types prefer plausible place types, and burglary and shop-theft subtypes follow the place (illustrative).${sig.near_repeat.enabled ? ` ${pct(sig.near_repeat.share)} of burglaries are near repeats within ${sig.near_repeat.max_metres} m and ${sig.near_repeat.max_days} days of an earlier burglary (${CITE.townsley})${flat ? '; `near_repeat_of` in flat/incidents records the source incident' : ''}.` : ''} Suburb, district and region names are synthetic.`,
+    `- **Victims.** Relationship mixes by offence group and victim demographics are illustrative. Repeat victimisation level: ${sig.repeat_victimisation.level}; intimate-partner incidents reuse the same partner with probability ${sig.repeat_victimisation.ipv_same_partner} (${CITE.farrell}).${s.overlap.enabled ? ` Victim–offender overlap: in non-family person offences, ${pct(s.overlap.share)} of victims of adult offenders (×${s.overlap.youth_multiplier} when the offender is under ${s.overlap.youth_age}) are drawn from the offender pool at a similar age (${CITE.jennings}; ${CITE.lauritsen91}); the multiplier is illustrative.` : ''}`,
+    `- **Co-offending.** ${+s.co_offending.share > 0 ? `${pct(s.co_offending.share)} of eligible crimes by adult offenders have a second, similar-aged offender (×${s.co_offending.youth_multiplier} for youth), reflecting the concentration of co-offending among young offenders (${CITE.reiss}); rates are illustrative.` : 'None.'}`,
+    `- **Population groups.** ${g.enabled ? `${g.labels.map((l, i) => `${l} (${pct(g.shares[i] / g.shares.reduce((a, b) => a + b, 0))} of the population; offending RR ${g.offending_rr[i]}, victimisation RR ${g.victimisation_rr[i]})`).join('; ')}. Rate ratios are simulation parameters, not estimates. In real data, recorded disparities also reflect policing and reporting practices (${CITE.beckett}).` : 'None.'} Population denominators: ${fmt(s.population.size)} in the first year, growing ${s.population.annual_growth_pct}% a year, with a stylised age structure.`,
+    `- **MO text.** Template narratives by offence and non-crime type. Person-level indicators (fixed per offender, mentioned in about half of that person's narratives; target mention rates): mental health ${pct(ms.mental_health)}, cognitive disability ${pct(ms.cognitive_disability)}, homelessness ${pct(ms.homelessness)}, self-harm risk ${pct(ms.self_harm)}, child-protection history ${pct(ms.child_protection)} of youth offenders. Alcohol/drug mentions in ${pct(ms.alcohol_drugs)} of solved crimes${ms.hard_negatives ? '; negated mentions are included as hard negatives' : ''}. All rates are illustrative. \`truth/mo_labels\` gives the labels for every narrative.`,
+    ...(ext ? [`- **Recording.** Occurrence flags (alcohol, drugs, firearm, DV) are recorded “Yes” for ${pct(s.recording.flag_completeness)} of true cases and blank otherwise (illustrative). Clearance and action categories and their shares are illustrative.`] : []),
+    `- **Data quality.** Missing values ${s.data_quality.missing_pct}% (${s.data_quality.missing_mechanism}), duplicate rows ${s.data_quality.duplicate_pct}%, day/month swaps ${s.data_quality.date_error_pct}%, person ID fragmentation ${s.data_quality.id_fragmentation_pct}%. Every injected problem is listed in truth/qa_truth.csv.`,
     '', '## Verification', '', '| Check | Target | Observed | Tolerance | Result |', '|---|---:|---:|---:|---|');
   for (const c of checks) lines.push(`| ${c.check} | ${c.target === 'NA' ? '' : c.target} | ${c.observed} | ${c.tolerance === 'NA' ? '' : c.tolerance} | ${c.pass === 'TRUE' ? 'pass' : c.pass === 'FALSE' ? 'FAIL' : 'info'} |`);
-  lines.push('', 'Tolerances widen with sampling error; “info” rows are descriptive.', '',
+  lines.push('', 'Tolerances widen with sampling error; “info” rows are descriptive. Notes for each check are in output/verification.csv.', '',
     '## Replication', '',
     `- Seed: ${s.seed}; engine ${runInfo.info.engine_version || ''}; ${runtimeLabel}.`,
     `- Generated by: ${runInfo.info.r_version || ''} on ${runInfo.info.platform || ''}, data.table ${runInfo.info['data.table_version'] || ''}.`,
@@ -87,8 +114,10 @@ export function baseReadme({ spec, checks, runInfo, files, rows, runtimeLabel })
     '- Checksums (MD5) of this release are in output/run_info.txt and manifest.json. The engine fixes the RNG kinds (Mersenne-Twister, Inversion, Rejection). In testing, webR in the browser and native R on Linux produced identical files, but identical bytes across platforms and R versions are not guaranteed, because floating-point maths libraries can differ.', '',
     '## Limitations', '',
     '- Parameters marked illustrative are plausible placeholders, not estimates for any jurisdiction. Calibrate them before treating results as realistic.',
+    '- The offence and non-crime catalogues are generic. The ANZSOC alignment is at division level and the ICCS concordance is approximate (made for crimesynth, not an official correspondence).',
     '- Coordinates are random points in a bounding box and can fall in water or non-urban land; areas are a regular grid, not real boundaries.',
-    '- Recorded-crime processes (reporting, recording practice, police activity) are not modelled separately from offending.', '',
+    '- Recorded-crime processes (reporting, recording practice, police activity) are not modelled separately from offending, so group differences in the data are differences in recorded events by construction.',
+    '- Cohort, age and period effects are built in through specific mechanisms; other data-generating processes could produce the same aggregate patterns.', '',
     '## Sources', '', ...Object.values(SOURCES).map(x => `- ${x}`), '');
   return lines.join('\n');
 }

@@ -1,5 +1,5 @@
 // crimesynth: user interface
-import { APP_VERSION, DIVISIONS, REGIONS, SOURCES, PRESETS, FREE_TEXT_EXAMPLES, defaultSpec, clone, getPath, setPath,
+import { APP_VERSION, DIVISIONS, REGIONS, SOURCES, PRESETS, FREE_TEXT_EXAMPLES, LAYOUTS, UNITS, defaultSpec, clone, getPath, setPath,
   composeGenerateR, estimate, monthlySeries, schema, engineSpec, mergeSpec } from './spec.js';
 import { ensureR, runGenerator, readBytes, readText, writeText, removeFile, stopR, WEBR_VERSION } from './runtime.js';
 import { runAgent, MODELS } from './agent.js';
@@ -21,6 +21,7 @@ try { spec = mergeSpec(defaultSpec(), JSON.parse(store.get('crimesynth.spec') ||
 let assets = null;          // { engine, protocol }
 let result = null;          // last successful run: { files: Map(path -> Uint8Array), name }
 let abort = null;
+let activePreset = null;   // quick start last applied (highlight only)
 
 async function loadAssets() {
   if (assets) return assets;
@@ -32,60 +33,103 @@ async function loadAssets() {
 
 // ---------------------------------------------------------------- form config
 const B = k => SOURCES[k].split(':')[0];
+const pc = x => Math.round(+x * 100);
 const SECTIONS = [
   { id: 'size', title: 'Size and time', open: true,
-    sum: s => `${fmt(s.size.n_incidents)} incidents · ${fmt(s.size.n_persons)} offenders · ${fmt(s.size.n_places)} places · ${s.time.start_year}–${s.time.end_year} · seed ${s.seed}`,
+    sum: s => `${fmt(s.size.n_incidents)} crimes · ${fmt(s.size.n_persons)} offenders · ${fmt(s.size.n_places)} places · ${s.time.start_year}–${s.time.end_year} · seed ${s.seed}`,
     fields: [
       { p: 'title', t: 'text', l: 'Dataset title', wide: true },
-      { p: 'size.n_incidents', t: 'int', l: 'Incidents', min: 100, max: 500000, step: 100 },
+      { p: 'size.n_incidents', t: 'int', l: 'Crime occurrences', min: 100, max: 500000, step: 100, h: 'Non-crime occurrences are added on top (see below)' },
       { p: 'size.n_persons', t: 'int', l: 'Offenders (people)', min: 10, max: 200000, step: 10 },
-      { p: 'size.n_places', t: 'int', l: 'Places', min: 10, max: 50000, step: 10 },
+      { p: 'size.n_places', t: 'int', l: 'Places (addresses)', min: 10, max: 50000, step: 10 },
       { p: 'time.start_year', t: 'int', l: 'First year', min: 1980, max: 2040 },
       { p: 'time.end_year', t: 'int', l: 'Last year', min: 1980, max: 2040 },
       { p: 'seed', t: 'int', l: 'Random seed', min: 1, max: 2147483647, dice: true, h: 'Same specification + same seed = same files.' }] },
-  { id: 'units', title: 'Record types', open: true,
-    sum: s => s.units.map(u => ({ incident: 'Incidents', offender: 'Offenders', victim: 'Victims', place: 'Places & areas' }[u])).join(' · '),
-    fields: [{ t: 'units' }] },
-  { id: 'fields', title: 'Fields', open: false,
-    sum: s => Object.entries(s.fields).filter(([, v]) => v).length + ' of 8 field groups',
+  { id: 'units', title: 'Output format and tables', open: true,
+    sum: s => `${LAYOUTS.find(l => l[0] === s.layout)?.[1].split(':')[0].split(' (')[0]}${s.layout !== 'extract' ? ' · ' + s.units.map(u => UNITS.find(x => x[0] === u)?.[1]).join(', ') : ''}`,
     fields: [
-      { p: 'fields.offence_type', t: 'bool', l: 'Offence type', s: 'ANZSOC 2023 division code and label' },
+      { p: 'layout', t: 'select', l: 'Layout', wide: true, opts: LAYOUTS,
+        h: 'The relational extract follows the structure of a police records warehouse: occurrences, offences, MO narratives, persons, addresses and person relationships, joined by integer IDs. Both layouts describe the same simulated events.' },
+      { t: 'units' }] },
+  { id: 'fields', title: 'Fields (analysis-ready incidents)', open: false,
+    sum: s => s.layout === 'extract' ? 'Not used by the relational extract, which always has the full set' : Object.entries(s.fields).filter(([, v]) => v).length + ' of 8 field groups',
+    fields: [
+      { p: 'fields.offence_type', t: 'bool', l: 'Offence type', s: 'Offence code and group (ANZSOC 2023 divisions, ICCS concordance)' },
       { p: 'fields.time_of_day', t: 'bool', l: 'Time of day', s: 'Hour, by offence-specific profile' },
       { p: 'fields.outcome', t: 'bool', l: 'Outcome', s: 'Offender identified or not' },
-      { p: 'fields.offender_demographics', t: 'bool', l: 'Offender demographics', s: 'Age at offence, youth/adult, sex, date of birth' },
+      { p: 'fields.offender_demographics', t: 'bool', l: 'Offender demographics', s: 'Age at offence, youth/adult, sex, date of birth, group' },
       { p: 'fields.victim_relationship', t: 'bool', l: 'Victim relationship', s: 'Intimate partner, family, acquaintance, stranger' },
       { p: 'fields.victim_demographics', t: 'bool', l: 'Victim demographics', s: 'Age at offence, sex, date of birth' },
       { p: 'fields.location', t: 'bool', l: 'Location', s: 'Place, place type, latitude/longitude, area, disadvantage' },
       { p: 'fields.mo_text', t: 'bool', l: 'Police MO text', s: 'Narratives with labelled signals' }] },
   { id: 'offences', title: 'Offences', open: false,
-    sum: s => `${s.offence.divisions.length} of 17 ANZSOC divisions · ${s.offence.specialisation} specialisation`,
+    sum: s => `${s.offence.divisions.length} of 17 offence groups · ${s.offence.specialisation} specialisation · ${pc(s.offence.multi_offence_share)}% with a second offence`,
     fields: [
       { t: 'divisions' },
       { p: 'offence.specialisation', t: 'select', l: 'Offender specialisation', tag: 'illustrative', opts: [['versatile', 'Versatile'], ['moderate', 'Moderate'], ['specialised', 'Specialised']] },
-      { p: 'offence.include_unsolved', t: 'bool', l: 'Include incidents with no offender identified', s: 'Shares by division are illustrative' }] },
+      { p: 'offence.multi_offence_share', t: 'pct', l: 'Occurrences with a second offence', u: '%', min: 0, max: 80, tag: 'illustrative' },
+      { p: 'offence.include_unsolved', t: 'bool', l: 'Include crimes with no offender identified', s: 'Shares by offence group are illustrative' }] },
+  { id: 'noncrime', title: 'Non-crime occurrences', open: false,
+    sum: s => s.noncrime.enabled ? `${pc(s.noncrime.share)}% of all occurrences · ${s.noncrime.annual_pct_change}%/yr` : 'Off: crimes only',
+    fields: [
+      { p: 'noncrime.enabled', t: 'bool', l: 'Include non-crime occurrences', s: 'Calls for service, lost and found property, traffic crashes, concern for welfare, mental health incidents, missing persons, domestic disturbances with no offence, move-on directions, referrals, warrants' },
+      { p: 'noncrime.share', t: 'pct', l: 'Share of all occurrences', u: '%', min: 0, max: 90, tag: 'illustrative' },
+      { p: 'noncrime.annual_pct_change', t: 'num', l: 'Trend in non-crime demand', u: '% a year', step: 0.5, min: -30, max: 30 },
+      { t: 'note', x: 'Non-crime occurrences have subject persons where relevant (for example the person in a welfare check or a mental health incident), appear in the Occurrence, OffenceType and LinkOccurrencePerson tables, and carry their own MO narratives. Shares and type mix are illustrative.' }] },
   { id: 'time', title: 'Trend, season and policy events', open: true,
     sum: s => `${s.signals.trend.annual_pct_change}%/yr · ${s.signals.seasonality.enabled ? 'peak ' + MONTHS[s.signals.seasonality.peak_month - 1] : 'no season'} · ${s.signals.policy_events.length} event(s)`,
     fields: [
-      { p: 'signals.trend.annual_pct_change', t: 'num', l: 'Long-term trend', u: '% a year', step: 0.5, min: -30, max: 30 },
+      { p: 'signals.trend.annual_pct_change', t: 'num', l: 'Long-term trend (crime)', u: '% a year', step: 0.5, min: -30, max: 30 },
       { p: 'signals.seasonality.enabled', t: 'bool', l: 'Seasonal cycle' },
       { p: 'signals.seasonality.amplitude', t: 'num', l: 'Seasonal amplitude', step: 0.01, min: 0, max: 0.9, h: '0.12 puts the peak about 12% above average', basis: 'mcdowall' },
       { p: 'signals.seasonality.peak_month', t: 'month', l: 'Peak month', h: 'January is southern-hemisphere summer' },
       { p: 'signals.weekly.enabled', t: 'bool', l: 'Weekend pattern', s: 'For night-time offence types' },
       { p: 'signals.weekly.weekend_uplift', t: 'pct', l: 'Weekend uplift', u: '%', step: 5, min: 0, max: 300, tag: 'illustrative' },
       { t: 'events' }] },
+  { id: 'cohort', title: 'Cohorts and longitudinal trends', open: false,
+    sum: s => { const c = s.cohort; const x = [];
+      if (+c.prevalence_change_pct) x.push(`${c.prevalence_change_pct > 0 ? '+' : ''}${c.prevalence_change_pct}% offending per later birth year`);
+      if (+c.onset_shift_per_decade) x.push(`onset ${c.onset_shift_per_decade > 0 ? '+' : ''}${c.onset_shift_per_decade} yrs/decade`);
+      if (+c.female_share_change_per_decade) x.push(`female share ${c.female_share_change_per_decade > 0 ? '+' : ''}${c.female_share_change_per_decade} pp/decade`);
+      return x.join(' · ') || 'No cohort effects'; },
+    fields: [
+      { p: 'cohort.prevalence_change_pct', t: 'num', l: 'Offending in later birth cohorts', u: '%/yr', step: 0.5, min: -10, max: 10, basis: 'farrell15',
+        h: 'Change per later birth year. Negative = later cohorts contribute fewer offenders (−3 ≈ 26% fewer per decade of birth)' },
+      { p: 'cohort.onset_shift_per_decade', t: 'num', l: 'Age of onset in later cohorts', u: 'yrs/decade', step: 0.5, min: -5, max: 5, basis: 'matthews',
+        h: 'Years per decade of birth. Positive = later cohorts start offending at older ages' },
+      { p: 'cohort.female_share_change_per_decade', t: 'num', l: 'Female share of offenders', u: 'pp/decade', step: 0.5, min: -10, max: 10, basis: 'lauritsen09',
+        h: 'Percentage points per decade of birth. Positive = women make up a growing share of offenders in later cohorts' },
+      { t: 'note', x: 'How it works: offenders are drawn from a larger candidate pool, weighted by birth cohort within each calendar year, so the overall crime trend above stays as set while who commits it changes. Age, period and cohort effects are not separately identified in the output, so an analyst can recover these effects only with the same assumptions used to build them. ' + B('fosse') + '.' }] },
   { id: 'people', title: 'Offenders and victims', open: false,
-    sum: s => `${Math.round(s.signals.offender_concentration.chronic_share * 100)}% of offenders → ${Math.round(s.signals.offender_concentration.offence_share * 100)}% of solved incidents · repeat victimisation ${s.signals.repeat_victimisation.level}`,
+    sum: s => `${pc(s.signals.offender_concentration.chronic_share)}% of offenders → ${pc(s.signals.offender_concentration.offence_share)}% of solved crimes · repeat victimisation ${s.signals.repeat_victimisation.level} · co-offending ${pc(s.co_offending.share)}%`,
     fields: [
       { p: 'signals.offender_concentration.chronic_share', t: 'pct', l: 'Chronic group', u: '% of offenders', min: 1, max: 60, basis: 'wolfgang' },
-      { p: 'signals.offender_concentration.offence_share', t: 'pct', l: 'Responsible for', u: '% of solved incidents', min: 5, max: 95 },
-      { p: 'demographics.male_share', t: 'pct', l: 'Male offenders', u: '%', min: 0, max: 100, tag: 'illustrative' },
+      { p: 'signals.offender_concentration.offence_share', t: 'pct', l: 'Responsible for', u: '% of solved crimes', min: 5, max: 95 },
+      { p: 'demographics.male_share', t: 'pct', l: 'Male offenders', u: '%', min: 0, max: 100, tag: 'illustrative', h: 'At the reference birth cohort; see cohort trends' },
       { p: 'demographics.min_age', t: 'int', l: 'Minimum age', u: 'years', min: 5, max: 18, h: 'Your jurisdiction’s minimum age of criminal responsibility' },
       { p: 'signals.repeat_victimisation.level', t: 'select', l: 'Repeat victimisation', tag: 'illustrative', basis: 'farrell', opts: [['none', 'None'], ['low', 'Low'], ['moderate', 'Moderate'], ['high', 'High']] },
-      { p: 'signals.repeat_victimisation.ipv_same_partner', t: 'pct', l: 'IPV against the same partner', u: '%', min: 0, max: 100, tag: 'illustrative' }] },
+      { p: 'signals.repeat_victimisation.ipv_same_partner', t: 'pct', l: 'IPV against the same partner', u: '%', min: 0, max: 100, tag: 'illustrative' },
+      { p: 'co_offending.share', t: 'pct', l: 'Co-offended (adult offenders)', u: '% of eligible crimes', min: 0, max: 60, tag: 'illustrative', basis: 'reiss' },
+      { p: 'co_offending.youth_multiplier', t: 'num', l: 'Co-offending: youth multiplier', u: '×', step: 0.5, min: 1, max: 5, tag: 'illustrative' }] },
+  { id: 'overlap', title: 'Victim–offender overlap', open: false,
+    sum: s => s.overlap.enabled ? `${pc(s.overlap.share)}% of adult incidents, ×${s.overlap.youth_multiplier} for under ${s.overlap.youth_age}s` : 'Off',
+    fields: [
+      { p: 'overlap.enabled', t: 'bool', l: 'Victims who are also offenders', s: 'In non-family person offences, some victims are drawn from the offender pool, at a similar age' },
+      { p: 'overlap.share', t: 'pct', l: 'Share (adult offenders)', u: '% of incidents', min: 0, max: 60, tag: 'illustrative', basis: 'jennings' },
+      { p: 'overlap.youth_multiplier', t: 'num', l: 'Youth multiplier', u: '×', step: 0.5, min: 1, max: 6, tag: 'illustrative', basis: 'lauritsen91' },
+      { p: 'overlap.youth_age', t: 'int', l: 'Youth means under', u: 'years', min: 12, max: 25 }] },
+  { id: 'groups', title: 'Population groups and disparities', open: false,
+    sum: s => s.groups.enabled ? s.groups.labels.map((l, i) => `${l} ×${s.groups.offending_rr[i]}`).join(' · ') : 'Off: no group variable',
+    fields: [
+      { p: 'groups.enabled', t: 'bool', l: 'Add a population group variable', s: 'For social, ethnic or other groups you label yourself' },
+      { t: 'groups' },
+      { p: 'population.size', t: 'int', l: 'Population (first year)', min: 10000, max: 50000000, step: 10000, h: 'Synthetic denominators for rates' },
+      { p: 'population.annual_growth_pct', t: 'num', l: 'Population growth', u: '% a year', step: 0.1, min: -5, max: 10 },
+      { t: 'note', x: 'Rate ratios set recorded offending and victimisation relative to the first group, per head of population. In real police data, recorded disparities reflect policing and reporting as well as behaviour: ' + B('beckett') + '. Use neutral labels unless you have a reason to name groups, and say in any write-up that these are simulated parameters, not estimates.' }] },
   { id: 'place', title: 'Place', open: false,
     sum: s => `${REGIONS[s.geography.region]?.[0]} · ${s.signals.place_concentration.enabled ? s.signals.place_concentration.top_pct_for_half + '% of places hold half of crime' : 'no concentration'} · near repeats ${s.signals.near_repeat.enabled ? 'on' : 'off'}`,
     fields: [
-      { p: 'geography.region', t: 'select', l: 'Region (bounding box)', opts: Object.entries(REGIONS).map(([k, v]) => [k, v[0]]) },
+      { p: 'geography.region', t: 'select', l: 'Coordinates (bounding box)', opts: Object.entries(REGIONS).map(([k, v]) => [k, v[0]]), h: 'Suburbs, districts and regions are synthetic names in every case' },
       { t: 'bbox' },
       { p: 'geography.n_areas_side', t: 'int', l: 'Area grid size', u: 'cells a side', min: 2, max: 40 },
       { p: 'signals.place_concentration.enabled', t: 'bool', l: 'Concentrate crime at few places' },
@@ -95,20 +139,26 @@ const SECTIONS = [
       { p: 'signals.near_repeat.share', t: 'pct', l: 'Share of burglaries', u: '%', min: 0, max: 50, basis: 'townsley' },
       { p: 'signals.near_repeat.max_days', t: 'int', l: 'Within', u: 'days', min: 1, max: 90, tag: 'illustrative' },
       { p: 'signals.near_repeat.max_metres', t: 'int', l: 'Within', u: 'metres', min: 50, max: 5000, step: 50, tag: 'illustrative' }] },
-  { id: 'text', title: 'MO text signals', open: false,
-    sum: s => s.fields.mo_text ? `MH ${Math.round(s.signals.mo_signals.mental_health * 100)}% · alcohol/drugs ${Math.round(s.signals.mo_signals.alcohol_drugs * 100)}% · hard negatives ${s.signals.mo_signals.hard_negatives ? 'on' : 'off'}` : 'MO text field is off',
+  { id: 'text', title: 'MO text and vulnerabilities', open: false,
+    sum: s => (s.fields.mo_text || s.layout !== 'flat') ? `MH ${pc(s.signals.mo_signals.mental_health)}% · AOD ${pc(s.signals.mo_signals.alcohol_drugs)}% · CD ${pc(s.signals.mo_signals.cognitive_disability)}% · homeless ${pc(s.signals.mo_signals.homelessness)}% · self-harm ${pc(s.signals.mo_signals.self_harm)}% · CP ${pc(s.signals.mo_signals.child_protection)}%` : 'MO text field is off',
     fields: [
-      { p: 'signals.mo_signals.mental_health', t: 'pct', l: 'Mental-health mentions', u: '% of solved', min: 0, max: 50, tag: 'illustrative' },
+      { p: 'signals.mo_signals.mental_health', t: 'pct', l: 'Mental-health indicators', u: '% of offenders', min: 0, max: 60, tag: 'illustrative' },
       { p: 'signals.mo_signals.alcohol_drugs', t: 'pct', l: 'Alcohol/drug mentions', u: '% of solved', min: 0, max: 60, tag: 'illustrative' },
-      { p: 'signals.mo_signals.hard_negatives', t: 'bool', l: 'Negated mentions', s: 'e.g. “no mental health concerns identified”, labelled as negatives' }] },
+      { p: 'signals.mo_signals.cognitive_disability', t: 'pct', l: 'Cognitive disability', u: '% of offenders', min: 0, max: 40, tag: 'illustrative' },
+      { p: 'signals.mo_signals.homelessness', t: 'pct', l: 'Homelessness', u: '% of offenders', min: 0, max: 40, tag: 'illustrative' },
+      { p: 'signals.mo_signals.self_harm', t: 'pct', l: 'Self-harm risk', u: '% of offenders', min: 0, max: 40, tag: 'illustrative' },
+      { p: 'signals.mo_signals.child_protection', t: 'pct', l: 'Child-protection history', u: '% of youth offenders', min: 0, max: 80, tag: 'illustrative' },
+      { p: 'signals.mo_signals.hard_negatives', t: 'bool', l: 'Negated mentions', s: 'e.g. “no mental health concerns identified”, labelled as negatives' },
+      { p: 'recording.flag_completeness', t: 'pct', l: 'Occurrence flags recorded', u: '% of true cases', min: 0, max: 100, tag: 'illustrative', h: 'Alcohol, drugs, firearm and DV flags are “Yes” or blank, as in many police systems' },
+      { t: 'note', x: 'Person-level indicators are fixed per offender and mentioned in about half of that person’s narratives, so one person’s records agree with each other. Labels for every narrative are in truth/mo_labels. Narratives are generic and non-graphic.' }] },
   { id: 'quality', title: 'Data-quality problems', open: false,
-    sum: s => { const d = s.data_quality; const n = [d.missing_pct, d.duplicate_pct, d.date_error_pct, d.id_fragmentation_pct].filter(x => +x > 0).length; return n ? `${n} problem type(s) injected, all logged in qa_truth` : 'Clean data'; },
+    sum: s => { const d = s.data_quality; const n = [d.missing_pct, d.duplicate_pct, d.date_error_pct, d.id_fragmentation_pct].filter(x => +x > 0).length; return n ? `${n} problem type(s) injected, all logged in truth/qa_truth` : 'Clean data'; },
     fields: [
       { p: 'data_quality.missing_pct', t: 'num', l: 'Missing values', u: '% per field', step: 1, min: 0, max: 50 },
       { p: 'data_quality.missing_mechanism', t: 'select', l: 'Missingness', opts: [['MCAR', 'Completely at random'], ['MAR', 'More when no offender identified']] },
       { p: 'data_quality.duplicate_pct', t: 'num', l: 'Duplicate rows', u: '%', step: 0.5, min: 0, max: 20 },
       { p: 'data_quality.date_error_pct', t: 'num', l: 'Day/month swaps', u: '%', step: 0.5, min: 0, max: 20 },
-      { p: 'data_quality.id_fragmentation_pct', t: 'num', l: 'Offender ID fragmentation', u: '%', step: 0.5, min: 0, max: 30, h: 'Some incidents get an alias ID; truth in id_truth' }] },
+      { p: 'data_quality.id_fragmentation_pct', t: 'num', l: 'Offender ID fragmentation', u: '%', step: 0.5, min: 0, max: 30, h: 'Some records get an alias person; truth in id_truth' }] },
   { id: 'features', title: 'Specific features (free text)', open: true,
     sum: s => (s.free_text || '').trim() ? (s.free_text.trim().slice(0, 90) + (s.free_text.trim().length > 90 ? '…' : '')) : 'Describe anything the dials cannot express',
     fields: [{ t: 'freetext' }] },
@@ -135,18 +185,30 @@ function fieldHTML(f) {
       return `<div class="field"><label class="check"><input type="checkbox" data-p="${f.p}" ${v ? 'checked' : ''}><span>${H(f.l)}${f.s ? `<small>${H(f.s)}</small>` : ''}</span></label></div>`;
     case 'select': case 'month': {
       const opts = f.t === 'month' ? MONTHS.map((m, i) => [i + 1, m]) : f.opts;
-      return `<div class="field"><label for="${id}">${H(f.l)}${tag}</label><select id="${id}" data-p="${f.p}" data-t="${f.t}">${opts.map(([k, lab]) => `<option value="${H(k)}" ${String(k) === String(v) ? 'selected' : ''}>${H(lab)}</option>`).join('')}</select>${help}${basis}</div>`;
+      return `<div class="field ${f.wide ? 'wide' : ''}"><label for="${id}">${H(f.l)}${tag}</label><select id="${id}" data-p="${f.p}" data-t="${f.t}">${opts.map(([k, lab]) => `<option value="${H(k)}" ${String(k) === String(v) ? 'selected' : ''}>${H(lab)}</option>`).join('')}</select>${help}${basis}</div>`;
     }
     case 'units': {
-      const U = [['incident', 'Incidents', 'One row per recorded offence (always included)'], ['offender', 'Offenders', 'Person-level table with career summaries'],
-        ['victim', 'Victims', 'Person-level table for offences against the person'], ['place', 'Places & areas', 'Latitude/longitude, place-year and area-month count panels']];
-      return U.map(([k, l, s]) => `<div class="field"><label class="check"><input type="checkbox" data-unit="${k}" ${spec.units.includes(k) ? 'checked' : ''} ${k === 'incident' ? 'disabled' : ''}><span>${l}<small>${s}</small></span></label></div>`).join('');
+      if (spec.layout === 'extract') return '<p class="note wide">The relational extract always contains every table listed under “Tables and columns”. Switch the layout to choose analysis-ready tables.</p>';
+      return `<div class="wide lbl" style="font-weight:600;font-size:14px">Analysis-ready tables</div>` + UNITS.map(([k, l, s]) => `<div class="field"><label class="check"><input type="checkbox" data-unit="${k}" ${spec.units.includes(k) ? 'checked' : ''} ${k === 'incident' ? 'disabled' : ''}><span>${l}<small>${s}</small></span></label></div>`).join('');
+    }
+    case 'note': return `<p class="note wide">${H(f.x)}</p>`;
+    case 'groups': {
+      if (!spec.groups.enabled) return '';
+      const g = spec.groups;
+      const rows = g.labels.map((l, i) => `<tr>
+        <td><input type="text" data-grp="labels" data-i="${i}" value="${H(l)}" aria-label="Label for group ${i + 1}"></td>
+        <td><input type="number" step="1" min="0" max="100" data-grp="shares" data-i="${i}" value="${H(+(100 * g.shares[i]).toFixed(2))}" aria-label="Population share of ${H(l)} (%)"></td>
+        <td><input type="number" step="0.1" min="0.05" data-grp="offending_rr" data-i="${i}" value="${H(g.offending_rr[i])}" aria-label="Offending rate ratio for ${H(l)}"></td>
+        <td><input type="number" step="0.1" min="0.05" data-grp="victimisation_rr" data-i="${i}" value="${H(g.victimisation_rr[i])}" aria-label="Victimisation rate ratio for ${H(l)}"></td>
+        <td>${g.labels.length > 2 ? `<button type="button" class="inline-btn" data-grpdel="${i}" aria-label="Remove ${H(l)}">✕</button>` : ''}</td></tr>`).join('');
+      return `<div class="wide grp"><table class="grp-t"><thead><tr><th>Label</th><th>Population %</th><th>Offending rate ratio</th><th>Victimisation rate ratio</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+        ${g.labels.length < 6 ? '<button type="button" class="chip" id="add-group">Add a group</button>' : ''}<p class="note" style="margin-top:6px">Rate ratios are relative to the first group (keep it at 1). Shares are rescaled to 100%.</p></div>`;
     }
     case 'divisions':
       return `<div class="divs" role="group" aria-label="Offence divisions and relative weights">${DIVISIONS.map(d => `<label class="div-row"><input type="checkbox" data-div="${d.code}" ${spec.offence.divisions.includes(d.code) ? 'checked' : ''}><span><span class="code">${d.code}</span>${H(d.label)}</span><input type="number" min="0" step="0.1" data-weight="${d.code}" value="${H(spec.offence.weights[d.code])}" aria-label="Relative weight for ${H(d.label)}"></label>`).join('')}</div><p class="note wide">Relative weights set the offence mix (illustrative defaults). Basis for the classification: ${H(B('anzsoc'))}.</p>`;
     case 'bbox': {
       if (spec.geography.region !== 'custom') return '';
-      const bb = spec.geography.bbox || [-27.62, 152.92, -27.33, 153.18];
+      const bb = spec.geography.bbox || [-0.15, -0.15, 0.15, 0.15];
       const L = ['Latitude min', 'Longitude min', 'Latitude max', 'Longitude max'];
       return L.map((l, i) => `<div class="field"><label for="bb${i}">${l}</label><input id="bb${i}" type="number" step="0.01" data-bbox="${i}" value="${bb[i]}"></div>`).join('');
     }
@@ -176,7 +238,9 @@ function renderEvents() {
 let rendered = false;
 function renderForm() {
   const wasOpen = rendered ? new Set([...document.querySelectorAll('details.sec[open]')].map(d => d.id)) : null;
-  $('#presets').innerHTML = '<span>Start from</span>' + PRESETS.map(p => `<button type="button" class="chip" data-preset="${p.id}">${H(p.label)}</button>`).join('');
+  $('#presets').innerHTML = PRESETS.map(p => `<div class="qs${activePreset === p.id ? ' on' : ''}">
+    <h3>${H(p.label)}</h3><p>${H(p.blurb)}</p>
+    <div class="qs-b"><button type="button" class="chip" data-preset="${p.id}" aria-pressed="${activePreset === p.id}">Use settings</button><button type="button" class="chip solid" data-quickgen="${p.id}" data-run>Generate now</button></div></div>`).join('');
   $('#dials').innerHTML = SECTIONS.map(sec => `<details class="sec" id="sec-${sec.id}" ${sec.open ? 'open' : ''}><summary><h2>${H(sec.title)}</h2><span class="sum" data-sum="${sec.id}"></span></summary><div class="sec-body">${sec.fields.map(fieldHTML).join('')}</div></details>`).join('');
   if (wasOpen) for (const d of document.querySelectorAll('details.sec')) d.open = wasOpen.has(d.id);
   rendered = true;
@@ -188,14 +252,18 @@ function refresh() {
   for (const sec of SECTIONS) { const el = document.querySelector(`[data-sum="${sec.id}"]`); if (el) el.textContent = sec.sum(spec); }
   store.set('crimesynth.spec', JSON.stringify(spec));
   const est = estimate(spec);
+  const sch = schema(spec);
   $('#figs').innerHTML = [
-    [fmt(est.N), 'incidents'], [fmt(est.Ns), 'with offender'], [est.perOffender ? est.perOffender.toFixed(1) : '0', 'per offender'],
-    [schema(spec).length + 3, 'files']].map(([n, l]) => `<div><span class="fig-num">${n}</span><small>${l}</small></div>`).join('');
+    [fmt(est.N), 'crimes'], [fmt(est.Nnc), 'non-crime'], [fmt(est.Ns), 'with offender'],
+    [sch.length + 3, 'files']].map(([n, l]) => `<div><span class="fig-num">${n}</span><small>${l}</small></div>`).join('');
   const mix = est.divs.slice().sort((a, b) => b.w - a.w);
   $('#mix').innerHTML = mix.slice(0, 7).map(d => `<div class="mix-row"><span>${H(d.label.split(',')[0])}</span><span class="bar"><i style="width:${(100 * d.w / est.W / ((mix[0]?.w || 1) / est.W)).toFixed(1)}%"></i></span><span class="pct">${(100 * d.w / est.W).toFixed(1)}%</span></div>`).join('') +
-    (mix.length > 7 ? `<p class="note">+ ${mix.length - 7} more divisions (${(100 * mix.slice(7).reduce((a, d) => a + d.w, 0) / est.W).toFixed(1)}%)</p>` : '');
+    (mix.length > 7 ? `<p class="note">+ ${mix.length - 7} more offence groups (${(100 * mix.slice(7).reduce((a, d) => a + d.w, 0) / est.W).toFixed(1)}%)</p>` : '');
   $('#warnings').innerHTML = est.warnings.map(w => `<li>${H(w)}</li>`).join('');
-  $('#schema').innerHTML = schema(spec).map(([t, cols]) => `<dt>${t}.csv</dt><dd>${cols.map(H).join(', ')}</dd>`).join('') + '<dt>codebook.csv · verification.csv · run_info.txt</dt><dd>variable definitions, checks, versions and checksums</dd>';
+  const FOLD = { flat: 'Analysis-ready (output/flat/)', extract: 'Relational police extract (output/extract/)', truth: 'Ground truth (output/truth/)' };
+  let lastF = '';
+  $('#schema').innerHTML = sch.map(([t, cols]) => { const [fd, tb] = t.split('/'); const head = fd !== lastF ? `<dt class="fold">${FOLD[fd]}</dt>` : ''; lastF = fd;
+    return `${head}<dt>${H(tb)}.csv</dt><dd>${cols.map(H).join(', ')}</dd>`; }).join('') + '<dt class="fold">output/</dt><dt>codebook.csv · verification.csv · run_info.txt</dt><dd>variable definitions for every table, checks, versions and checksums</dd>';
   drawChart();
 }
 
@@ -246,14 +314,14 @@ function onInput(e) {
     if (typeof v === 'number' && !Number.isFinite(v)) return;
     setPath(spec, el.dataset.p, v);
     if (el.dataset.p === 'geography.region') {
-      if (v === 'custom' && !spec.geography.bbox) spec.geography.bbox = [-27.62, 152.92, -27.33, 153.18];
+      if (v === 'custom' && !spec.geography.bbox) spec.geography.bbox = [-0.15, -0.15, 0.15, 0.15];
       renderForm(); return;
     }
-    if (el.dataset.p === 'fields.mo_text') refresh();
+    if (['layout', 'groups.enabled'].includes(el.dataset.p)) { renderForm(); return; }
   } else if (el.dataset.unit) {
     const u = el.dataset.unit;
     spec.units = el.checked ? [...new Set([...spec.units, u])] : spec.units.filter(x => x !== u);
-    spec.units = ['incident', 'offender', 'victim', 'place'].filter(x => spec.units.includes(x));
+    spec.units = UNITS.map(x => x[0]).filter(x => spec.units.includes(x));
   } else if (el.dataset.div) {
     const c = el.dataset.div;
     spec.offence.divisions = DIVISIONS.map(d => d.code).filter(x => (x === c ? el.checked : spec.offence.divisions.includes(x)));
@@ -261,7 +329,10 @@ function onInput(e) {
   } else if (el.dataset.weight) {
     spec.offence.weights[el.dataset.weight] = Math.max(0, +el.value || 0);
   } else if (el.dataset.bbox) {
-    const bb = spec.geography.bbox || [-27.62, 152.92, -27.33, 153.18]; bb[+el.dataset.bbox] = +el.value; spec.geography.bbox = bb;
+    const bb = spec.geography.bbox || [-0.15, -0.15, 0.15, 0.15]; bb[+el.dataset.bbox] = +el.value; spec.geography.bbox = bb;
+  } else if (el.dataset.grp) {
+    const k = el.dataset.grp, i = +el.dataset.i;
+    spec.groups[k][i] = k === 'labels' ? el.value : k === 'shares' ? Math.max(0, +el.value || 0) / 100 : Math.max(0.05, +el.value || 0);
   } else if (el.closest('[data-ev]')) {
     const i = +el.closest('[data-ev]').dataset.ev, ev = spec.signals.policy_events[i];
     if (el.dataset.evk) ev[el.dataset.evk] = ['level_pct', 'slope_pct', 'ramp_months'].includes(el.dataset.evk) ? +el.value : el.value;
@@ -272,9 +343,22 @@ function onInput(e) {
 
 function onClick(e) {
   const t = e.target.closest('button'); if (!t) return;
-  if (t.dataset.preset) {
-    const p = PRESETS.find(x => x.id === t.dataset.preset);
-    spec = p.apply(defaultSpec()); spec.seed = spec.seed || 20261202; renderForm(); return;
+  if (t.dataset.preset || t.dataset.quickgen) {
+    const id = t.dataset.preset || t.dataset.quickgen, p = PRESETS.find(x => x.id === id);
+    spec = p.apply(defaultSpec()); spec.seed = spec.seed || 20261202; activePreset = id; renderForm();
+    if (t.dataset.quickgen) runBase();
+    else $('#panel-msg').textContent = `Loaded “${p.label}”: adjust any dial, then generate.`;
+    return;
+  }
+  if (t.id === 'add-group') {
+    const g = spec.groups, k = g.labels.length;
+    g.labels.push(`Group ${String.fromCharCode(65 + k)}`); g.shares.push(0.05); g.offending_rr.push(1); g.victimisation_rr.push(1);
+    renderForm(); return;
+  }
+  if (t.dataset.grpdel != null) {
+    const i = +t.dataset.grpdel;
+    for (const k of ['labels', 'shares', 'offending_rr', 'victimisation_rr']) spec.groups[k].splice(i, 1);
+    renderForm(); return;
   }
   if (t.hasAttribute('data-dice')) { spec.seed = 1 + Math.floor(Math.random() * 2147483646); renderForm(); return; }
   if (t.id === 'add-event') {
@@ -311,7 +395,7 @@ async function collect({ genText, run, readmeText, agent }) {
   for (const f of run.files) files.set(f, await readBytes(f));
   const ri = parseRunInfo(await readText('output/run_info.txt'));
   const rows = {};
-  for (const m of (ri.info.tables || '').matchAll(/(\w+)\((\d+) rows\)/g)) rows[m[1]] = +m[2];
+  for (const m of (ri.info.tables || '').matchAll(/([\w/]+)\((\d+) rows\)/g)) rows[m[1]] = +m[2];
   const checks = parseCSV(run.checksCsv);
   const sizes = Object.fromEntries([...files].map(([k, v]) => [k, v.length]));
   const rt = await ensureR();
@@ -425,11 +509,11 @@ $('#copy-prompt').addEventListener('click', async e => {
 $('#save-spec').addEventListener('click', () => downloadBlob(new Blob([JSON.stringify(engineSpec(spec), null, 2)], { type: 'application/json' }), `${slug(spec.title)}-spec.json`));
 $('#load-spec').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { spec = mergeSpec(defaultSpec(), JSON.parse(await f.text())); renderForm(); alertBox(`Loaded ${f.name}`); }
+  try { spec = mergeSpec(defaultSpec(), JSON.parse(await f.text())); activePreset = null; renderForm(); alertBox(`Loaded ${f.name}`); }
   catch (err) { alertBox('That file is not a valid spec.json'); }
   e.target.value = '';
 });
-$('#reset').addEventListener('click', () => { spec = defaultSpec(); renderForm(); });
+$('#reset').addEventListener('click', () => { spec = defaultSpec(); activePreset = null; renderForm(); });
 $('#stop').addEventListener('click', () => { if (abort) abort.abort(); stopR(); setStatus('Stopped: R session restarted', false); busy(false); log('Stopped by user; R will reload on the next run.'); });
 $('#dl-all').addEventListener('click', async () => {
   if (!result) return;

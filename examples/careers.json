@@ -1,0 +1,184 @@
+{
+  "spec_version": "2.0",
+  "title": "Offender careers across birth cohorts",
+  "seed": 20261202,
+  "layout": "both",
+  "units": [
+    "incident",
+    "offender",
+    "population"
+  ],
+  "size": {
+    "n_incidents": 40000,
+    "n_persons": 6000,
+    "n_places": 2000
+  },
+  "time": {
+    "start_year": 2000,
+    "end_year": 2024
+  },
+  "offence": {
+    "classification": "ANZSOC 2023 divisions",
+    "divisions": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "16",
+      "17"
+    ],
+    "weights": {
+      "10": 2,
+      "11": 9,
+      "12": 6,
+      "13": 6,
+      "14": 7,
+      "15": 0.5,
+      "16": 0.3,
+      "17": 1,
+      "01": 0.2,
+      "02": 14,
+      "03": 3,
+      "04": 3,
+      "05": 1.5,
+      "06": 7,
+      "07": 25,
+      "08": 6,
+      "09": 9
+    },
+    "specialisation": "versatile",
+    "include_unsolved": true,
+    "multi_offence_share": 0.15
+  },
+  "fields": {
+    "offence_type": true,
+    "victim_relationship": true,
+    "offender_demographics": true,
+    "victim_demographics": true,
+    "location": true,
+    "time_of_day": true,
+    "mo_text": true,
+    "outcome": true
+  },
+  "noncrime": {
+    "enabled": true,
+    "share": 0.25,
+    "annual_pct_change": 0
+  },
+  "demographics": {
+    "min_age": 10,
+    "male_share": 0.75
+  },
+  "population": {
+    "size": 1000000,
+    "annual_growth_pct": 1
+  },
+  "cohort": {
+    "prevalence_change_pct": -3,
+    "onset_shift_per_decade": 1,
+    "female_share_change_per_decade": 2
+  },
+  "groups": {
+    "enabled": false,
+    "labels": [
+      "Group A",
+      "Group B",
+      "Group C"
+    ],
+    "shares": [
+      0.8,
+      0.15,
+      0.05
+    ],
+    "offending_rr": [
+      1,
+      1,
+      1
+    ],
+    "victimisation_rr": [
+      1,
+      1,
+      1
+    ]
+  },
+  "overlap": {
+    "enabled": true,
+    "share": 0.1,
+    "youth_multiplier": 2.5,
+    "youth_age": 18
+  },
+  "co_offending": {
+    "share": 0.1,
+    "youth_multiplier": 2
+  },
+  "geography": {
+    "region": "generic",
+    "bbox": null,
+    "n_areas_side": 10
+  },
+  "signals": {
+    "trend": {
+      "annual_pct_change": -2
+    },
+    "seasonality": {
+      "enabled": true,
+      "amplitude": 0.12,
+      "peak_month": 1
+    },
+    "weekly": {
+      "enabled": true,
+      "weekend_uplift": 0.3
+    },
+    "policy_events": [],
+    "offender_concentration": {
+      "chronic_share": 0.18,
+      "offence_share": 0.52
+    },
+    "place_concentration": {
+      "enabled": true,
+      "top_pct_for_half": 4,
+      "disadvantage_effect": 0.3
+    },
+    "repeat_victimisation": {
+      "level": "moderate",
+      "ipv_same_partner": 0.85
+    },
+    "near_repeat": {
+      "enabled": true,
+      "share": 0.1,
+      "max_days": 14,
+      "max_metres": 400
+    },
+    "mo_signals": {
+      "mental_health": 0.08,
+      "alcohol_drugs": 0.15,
+      "cognitive_disability": 0.03,
+      "homelessness": 0.04,
+      "self_harm": 0.03,
+      "child_protection": 0.15,
+      "hard_negatives": true
+    }
+  },
+  "recording": {
+    "flag_completeness": 0.6
+  },
+  "data_quality": {
+    "missing_pct": 0,
+    "missing_mechanism": "MCAR",
+    "duplicate_pct": 0,
+    "date_error_pct": 0,
+    "id_fragmentation_pct": 0
+  },
+  "free_text": ""
+}

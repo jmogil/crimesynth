@@ -5,12 +5,13 @@
   "description": "Specification for a synthetic police-recorded crime dataset. Mirrors cs_defaults() in generator/engine.R; omitted values take the engine defaults.",
   "type": "object",
   "properties": {
-    "spec_version": { "type": "string", "const": "1.0" },
+    "spec_version": { "type": "string", "enum": ["1.0", "2.0"] },
+    "layout": { "enum": ["flat", "extract", "both"], "description": "flat = analysis-ready tables; extract = relational police-style tables; both" },
     "title": { "type": "string" },
     "seed": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-    "units": { "type": "array", "items": { "enum": ["incident", "offender", "victim", "place"] }, "uniqueItems": true },
+    "units": { "type": "array", "items": { "enum": ["incident", "offender", "victim", "place", "population"] }, "uniqueItems": true, "description": "Analysis-ready (flat) tables to write" },
     "size": { "type": "object", "properties": {
-      "n_incidents": { "type": "integer", "minimum": 100 },
+      "n_incidents": { "type": "integer", "minimum": 100, "description": "Crime occurrences; non-crime occurrences are added on top" },
       "n_persons": { "type": "integer", "minimum": 1 },
       "n_places": { "type": "integer", "minimum": 10 } } },
     "time": { "type": "object", "properties": {
@@ -20,7 +21,8 @@
       "divisions": { "type": "array", "items": { "type": "string", "pattern": "^(0[1-9]|1[0-7])$" } },
       "weights": { "type": "object", "patternProperties": { "^(0[1-9]|1[0-7])$": { "type": "number", "minimum": 0 } } },
       "specialisation": { "enum": ["versatile", "moderate", "specialised"] },
-      "include_unsolved": { "type": "boolean" } } },
+      "include_unsolved": { "type": "boolean" },
+      "multi_offence_share": { "type": "number", "minimum": 0, "maximum": 1 } } },
     "fields": { "type": "object", "properties": {
       "offence_type": { "type": "boolean" }, "victim_relationship": { "type": "boolean" },
       "offender_demographics": { "type": "boolean" }, "victim_demographics": { "type": "boolean" },
@@ -30,7 +32,7 @@
       "min_age": { "type": "integer", "minimum": 5, "maximum": 18 },
       "male_share": { "type": "number", "minimum": 0, "maximum": 1 } } },
     "geography": { "type": "object", "properties": {
-      "region": { "enum": ["brisbane", "seq", "sydney", "melbourne", "london", "new_york", "custom"] },
+      "region": { "enum": ["generic", "brisbane", "seq", "sydney", "melbourne", "auckland", "london", "new_york", "toronto", "custom"] },
       "bbox": { "oneOf": [ { "type": "null" }, { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4,
                 "description": "[lat_min, lon_min, lat_max, lon_max]" } ] },
       "n_areas_side": { "type": "integer", "minimum": 2 } } },
@@ -59,8 +61,35 @@
         "enabled": { "type": "boolean" }, "share": { "type": "number", "minimum": 0, "maximum": 0.5 },
         "max_days": { "type": "integer", "minimum": 1 }, "max_metres": { "type": "number", "minimum": 1 } } },
       "mo_signals": { "type": "object", "properties": {
-        "mental_health": { "type": "number", "minimum": 0, "maximum": 0.5 },
-        "alcohol_drugs": { "type": "number", "minimum": 0, "maximum": 1 }, "hard_negatives": { "type": "boolean" } } } } },
+        "mental_health": { "type": "number", "minimum": 0, "maximum": 1 },
+        "alcohol_drugs": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cognitive_disability": { "type": "number", "minimum": 0, "maximum": 1 },
+        "homelessness": { "type": "number", "minimum": 0, "maximum": 1 },
+        "self_harm": { "type": "number", "minimum": 0, "maximum": 1 },
+        "child_protection": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of youth offenders" },
+        "hard_negatives": { "type": "boolean" } } } } },
+    "noncrime": { "type": "object", "properties": {
+      "enabled": { "type": "boolean" }, "share": { "type": "number", "minimum": 0, "maximum": 0.9, "description": "Share of all occurrences" },
+      "annual_pct_change": { "type": "number" } } },
+    "population": { "type": "object", "properties": {
+      "size": { "type": "integer", "minimum": 1000 }, "annual_growth_pct": { "type": "number" } } },
+    "cohort": { "type": "object", "properties": {
+      "prevalence_change_pct": { "type": "number", "minimum": -10, "maximum": 10, "description": "% change in offending per later birth year" },
+      "onset_shift_per_decade": { "type": "number", "minimum": -5, "maximum": 5, "description": "Years later onset per decade of birth" },
+      "female_share_change_per_decade": { "type": "number", "minimum": -10, "maximum": 10, "description": "Percentage points per decade of birth" } } },
+    "groups": { "type": "object", "properties": {
+      "enabled": { "type": "boolean" },
+      "labels": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 6 },
+      "shares": { "type": "array", "items": { "type": "number", "minimum": 0 } },
+      "offending_rr": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "description": "Relative to the first group" },
+      "victimisation_rr": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "description": "Relative to the first group" } } },
+    "overlap": { "type": "object", "properties": {
+      "enabled": { "type": "boolean" }, "share": { "type": "number", "minimum": 0, "maximum": 1 },
+      "youth_multiplier": { "type": "number", "minimum": 1 }, "youth_age": { "type": "integer", "minimum": 10, "maximum": 25 } } },
+    "co_offending": { "type": "object", "properties": {
+      "share": { "type": "number", "minimum": 0, "maximum": 1 }, "youth_multiplier": { "type": "number", "minimum": 1 } } },
+    "recording": { "type": "object", "properties": {
+      "flag_completeness": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of true occurrence flags recorded as Yes" } } },
     "data_quality": { "type": "object", "properties": {
       "missing_pct": { "type": "number", "minimum": 0, "maximum": 100 },
       "missing_mechanism": { "enum": ["MCAR", "MAR"] },

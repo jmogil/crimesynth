@@ -86,7 +86,7 @@ export async function runGenerator(genText, { twice = true } = {}) {
       e <- new.env()
       if (quiet) invisible(capture.output(sys.source("generate.R", envir = e)))
       else sys.source("generate.R", envir = e)
-      f <- list.files(dir, pattern = "\\\\.csv$", full.names = TRUE)
+      f <- list.files(dir, pattern = "\\\\.csv$", full.names = TRUE, recursive = TRUE)
       tools::md5sum(f)
     }
     .w <- character(0)
@@ -98,7 +98,7 @@ export async function runGenerator(genText, { twice = true } = {}) {
     if (length(.w)) cat("WARNINGS:", paste(unique(head(.w, 10)), collapse = " | "), "\\n")
     if (ok && ${twice ? 'TRUE' : 'FALSE'}) {
       b <- suppressWarnings(suppressMessages(.once("output_check", quiet = TRUE)))
-      same <- identical(unname(a), unname(b)) && identical(basename(names(a)), basename(names(b)))
+      same <- identical(unname(a), unname(b)) && identical(sub("^[^/]+/", "", names(a)), sub("^[^/]+/", "", names(b)))
       cat("DETERMINISTIC:", same, "\\n")
       unlink("output_check", recursive = TRUE)
     }
