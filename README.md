@@ -1,4 +1,5 @@
 <p align="center"><img src="assets/banner-hotspots.svg" alt="crimesynth: synthetic police-recorded crime data" width="100%"></p>
+
 # crimesynth
 
 **crimesynth generates synthetic police-recorded crime datasets.** You set dials for the kind of data you want and describe anything else in plain words. You get back a documented, reproducible dataset: CSV tables, a codebook, verification checks, a data card, and the R script that recreates every byte.
