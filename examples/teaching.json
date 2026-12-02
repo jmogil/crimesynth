@@ -1,0 +1,129 @@
+{
+  "spec_version": "1.0",
+  "title": "Messy police records (teaching)",
+  "seed": 20261202,
+  "units": [
+    "incident",
+    "offender",
+    "victim",
+    "place"
+  ],
+  "size": {
+    "n_incidents": 20000,
+    "n_persons": 4000,
+    "n_places": 2000
+  },
+  "time": {
+    "start_year": 2010,
+    "end_year": 2024
+  },
+  "offence": {
+    "classification": "ANZSOC 2023 divisions",
+    "divisions": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "16",
+      "17"
+    ],
+    "weights": {
+      "10": 2,
+      "11": 9,
+      "12": 6,
+      "13": 6,
+      "14": 7,
+      "15": 0.5,
+      "16": 0.3,
+      "17": 1,
+      "01": 0.2,
+      "02": 14,
+      "03": 3,
+      "04": 3,
+      "05": 1.5,
+      "06": 7,
+      "07": 25,
+      "08": 6,
+      "09": 9
+    },
+    "specialisation": "moderate",
+    "include_unsolved": true
+  },
+  "fields": {
+    "offence_type": true,
+    "victim_relationship": true,
+    "offender_demographics": true,
+    "victim_demographics": true,
+    "location": true,
+    "time_of_day": true,
+    "mo_text": true,
+    "outcome": true
+  },
+  "demographics": {
+    "min_age": 10,
+    "male_share": 0.75
+  },
+  "geography": {
+    "region": "brisbane",
+    "bbox": null,
+    "n_areas_side": 10
+  },
+  "signals": {
+    "trend": {
+      "annual_pct_change": -2
+    },
+    "seasonality": {
+      "enabled": true,
+      "amplitude": 0.12,
+      "peak_month": 1
+    },
+    "weekly": {
+      "enabled": true,
+      "weekend_uplift": 0.3
+    },
+    "policy_events": [],
+    "offender_concentration": {
+      "chronic_share": 0.18,
+      "offence_share": 0.52
+    },
+    "place_concentration": {
+      "enabled": true,
+      "top_pct_for_half": 4,
+      "disadvantage_effect": 0.3
+    },
+    "repeat_victimisation": {
+      "level": "moderate",
+      "ipv_same_partner": 0.85
+    },
+    "near_repeat": {
+      "enabled": true,
+      "share": 0.1,
+      "max_days": 14,
+      "max_metres": 400
+    },
+    "mo_signals": {
+      "mental_health": 0.08,
+      "alcohol_drugs": 0.15,
+      "hard_negatives": true
+    }
+  },
+  "data_quality": {
+    "missing_pct": 8,
+    "missing_mechanism": "MAR",
+    "duplicate_pct": 1,
+    "date_error_pct": 2,
+    "id_fragmentation_pct": 5
+  },
+  "free_text": ""
+}

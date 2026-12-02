@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "crimesynth/spec.schema.json",
+  "title": "crimesynth specification",
+  "description": "Specification for a synthetic police-recorded crime dataset. Mirrors cs_defaults() in generator/engine.R; omitted values take the engine defaults.",
+  "type": "object",
+  "properties": {
+    "spec_version": { "type": "string", "const": "1.0" },
+    "title": { "type": "string" },
+    "seed": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "units": { "type": "array", "items": { "enum": ["incident", "offender", "victim", "place"] }, "uniqueItems": true },
+    "size": { "type": "object", "properties": {
+      "n_incidents": { "type": "integer", "minimum": 100 },
+      "n_persons": { "type": "integer", "minimum": 1 },
+      "n_places": { "type": "integer", "minimum": 10 } } },
+    "time": { "type": "object", "properties": {
+      "start_year": { "type": "integer" }, "end_year": { "type": "integer" } } },
+    "offence": { "type": "object", "properties": {
+      "classification": { "const": "ANZSOC 2023 divisions" },
+      "divisions": { "type": "array", "items": { "type": "string", "pattern": "^(0[1-9]|1[0-7])$" } },
+      "weights": { "type": "object", "patternProperties": { "^(0[1-9]|1[0-7])$": { "type": "number", "minimum": 0 } } },
+      "specialisation": { "enum": ["versatile", "moderate", "specialised"] },
+      "include_unsolved": { "type": "boolean" } } },
+    "fields": { "type": "object", "properties": {
+      "offence_type": { "type": "boolean" }, "victim_relationship": { "type": "boolean" },
+      "offender_demographics": { "type": "boolean" }, "victim_demographics": { "type": "boolean" },
+      "location": { "type": "boolean" }, "time_of_day": { "type": "boolean" },
+      "mo_text": { "type": "boolean" }, "outcome": { "type": "boolean" } } },
+    "demographics": { "type": "object", "properties": {
+      "min_age": { "type": "integer", "minimum": 5, "maximum": 18 },
+      "male_share": { "type": "number", "minimum": 0, "maximum": 1 } } },
+    "geography": { "type": "object", "properties": {
+      "region": { "enum": ["brisbane", "seq", "sydney", "melbourne", "london", "new_york", "custom"] },
+      "bbox": { "oneOf": [ { "type": "null" }, { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4,
+                "description": "[lat_min, lon_min, lat_max, lon_max]" } ] },
+      "n_areas_side": { "type": "integer", "minimum": 2 } } },
+    "signals": { "type": "object", "properties": {
+      "trend": { "type": "object", "properties": { "annual_pct_change": { "type": "number" } } },
+      "seasonality": { "type": "object", "properties": {
+        "enabled": { "type": "boolean" }, "amplitude": { "type": "number", "minimum": 0, "maximum": 0.99 },
+        "peak_month": { "type": "integer", "minimum": 1, "maximum": 12 } } },
+      "weekly": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "weekend_uplift": { "type": "number", "minimum": 0 } } },
+      "policy_events": { "type": "array", "items": { "type": "object", "required": ["date"], "properties": {
+        "label": { "type": "string" }, "date": { "type": "string", "format": "date" },
+        "end_date": { "type": "string", "description": "YYYY-MM-DD or empty for a permanent change" },
+        "effect": { "enum": ["level", "slope", "both"] },
+        "level_pct": { "type": "number", "minimum": -99 }, "slope_pct": { "type": "number" },
+        "ramp_months": { "type": "number", "minimum": 0 },
+        "divisions": { "type": "array", "items": { "type": "string" }, "description": "Empty = all divisions" } } } },
+      "offender_concentration": { "type": "object", "properties": {
+        "chronic_share": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "offence_share": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 } } },
+      "place_concentration": { "type": "object", "properties": {
+        "enabled": { "type": "boolean" }, "top_pct_for_half": { "type": "number", "exclusiveMinimum": 0, "maximum": 50 },
+        "disadvantage_effect": { "type": "number" } } },
+      "repeat_victimisation": { "type": "object", "properties": {
+        "level": { "enum": ["none", "low", "moderate", "high"] }, "ipv_same_partner": { "type": "number", "minimum": 0, "maximum": 1 } } },
+      "near_repeat": { "type": "object", "properties": {
+        "enabled": { "type": "boolean" }, "share": { "type": "number", "minimum": 0, "maximum": 0.5 },
+        "max_days": { "type": "integer", "minimum": 1 }, "max_metres": { "type": "number", "minimum": 1 } } },
+      "mo_signals": { "type": "object", "properties": {
+        "mental_health": { "type": "number", "minimum": 0, "maximum": 0.5 },
+        "alcohol_drugs": { "type": "number", "minimum": 0, "maximum": 1 }, "hard_negatives": { "type": "boolean" } } } } },
+    "data_quality": { "type": "object", "properties": {
+      "missing_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+      "missing_mechanism": { "enum": ["MCAR", "MAR"] },
+      "duplicate_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+      "date_error_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+      "id_fragmentation_pct": { "type": "number", "minimum": 0, "maximum": 100 } } },
+    "free_text": { "type": "string", "description": "Features for the agent to implement and verify" }
+  }
+}

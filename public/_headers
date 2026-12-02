@@ -1,0 +1,6 @@
+# Cloudflare Pages: make the site cross-origin isolated so webR can use its
+# SharedArrayBuffer channel (faster, interruptible R). Tested in Chrome: fonts,
+# the cdnjs script and webR all load with these headers.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

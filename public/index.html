@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crimesynth: synthetic crime data</title>
+<meta name="description" content="Specify, generate and download documented synthetic police-recorded crime datasets in your browser, optionally with Claude.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='9' fill='%2306222e'/%3E%3Ccircle cx='29' cy='16' r='6' fill='%23ff2e7e'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <rect width="44" height="44" rx="9" fill="var(--ink)"/>
+      <g fill="var(--bg)" opacity=".75">
+        <circle cx="10" cy="10" r="2"/><circle cx="18" cy="10" r="2"/><circle cx="26" cy="10" r="2"/><circle cx="34" cy="10" r="2"/>
+        <circle cx="10" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><circle cx="10" cy="26" r="2"/><circle cx="18" cy="26" r="2"/>
+        <circle cx="26" cy="26" r="2"/><circle cx="34" cy="26" r="2"/><circle cx="10" cy="34" r="2"/><circle cx="18" cy="34" r="2"/>
+        <circle cx="26" cy="34" r="2"/><circle cx="34" cy="34" r="2"/>
+      </g>
+      <circle cx="30" cy="16" r="6" fill="var(--accent)"/>
+    </svg>
+    <div>
+      <h1>crimesynth</h1>
+      <p>Synthetic police-recorded crime data. Set the dials, describe anything else in words, and get a documented, reproducible dataset.</p>
+    </div>
+  </div>
+  <nav aria-label="Site">
+    <a href="#how">How it works</a>
+    <a href="#privacy">Privacy</a>
+    <a href="https://github.com/jmogil/crimesynth" id="repo-link">Source</a>
+  </nav>
+</header>
+
+<main class="layout">
+  <form id="spec-form" onsubmit="return false" aria-label="Dataset specification">
+    <div class="presets" id="presets"></div>
+    <div id="dials"></div>
+  </form>
+
+  <aside class="panel" aria-label="Preview and actions">
+    <div class="card">
+      <h3>Expected incidents per month</h3>
+      <div class="figs" id="figs"></div>
+      <div class="fig" style="min-height:210px"><svg id="chart" role="img" aria-label="Expected monthly incidents implied by the current settings"></svg></div>
+      <p class="fig-cap">Drawn from the same intensity function the generator uses: trend × season × weekday × policy events. The generated counts will scatter around this line.</p>
+      <h3 style="margin-top:14px">Offence mix</h3>
+      <div class="mix" id="mix"></div>
+      <ul class="warn" id="warnings"></ul>
+    </div>
+
+    <div class="card actions">
+      <button type="button" class="btn primary" id="gen-browser" data-run>Generate in browser <small>free · no account · dials only</small></button>
+      <button type="button" class="btn dark" id="gen-claude" data-run>Generate with Claude <small>adds free-text features · your API key</small></button>
+      <div class="claude-box" id="claude-box" hidden>
+        <div class="field">
+          <label for="api-key">Anthropic API key</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          <label class="check" style="min-height:36px"><input type="checkbox" id="remember-key"><span>Remember on this device<small>Stored in this browser only</small></span></label>
+        </div>
+        <div class="field">
+          <label for="model">Model</label>
+          <input id="model" type="text" list="models" spellcheck="false"><datalist id="models"></datalist>
+        </div>
+        <details><summary class="note" style="cursor:pointer">Advanced</summary>
+          <div class="field" style="margin-top:8px"><label for="api-base">API base URL</label><input id="api-base" type="text" value="https://api.anthropic.com" spellcheck="false"></div>
+        </details>
+        <button type="button" class="btn primary" id="run-agent" data-run>Run Claude</button>
+        <p class="note" id="key-msg" role="status"></p>
+        <p class="note">Your key goes from this page straight to Anthropic's API; this site has no server. A typical run makes 6–15 API calls, billed to your key.</p>
+      </div>
+      <div class="row2">
+        <button type="button" class="btn" id="export">Export for Claude <small>.zip</small></button>
+        <button type="button" class="btn" id="copy-prompt">Copy prompt</button>
+      </div>
+      <div class="row2">
+        <button type="button" class="btn" id="save-spec">Save spec.json</button>
+        <label class="btn" for="load-spec" style="cursor:pointer">Load spec.json<input id="load-spec" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      <button type="button" class="btn" id="reset" style="border-style:dashed">Reset all dials</button>
+      <p class="note" id="panel-msg" role="status"></p>
+    </div>
+
+    <details class="card">
+      <summary style="cursor:pointer;font-weight:600">Tables and columns this will produce</summary>
+      <dl class="schema" id="schema"></dl>
+    </details>
+  </aside>
+</main>
+
+<div class="mobile-bar" aria-label="Quick actions">
+  <button type="button" class="btn" id="jump">Preview ↓</button>
+  <button type="button" class="btn primary" id="jump-gen" data-run>Generate</button>
+</div>
+
+<section class="run" id="run" hidden aria-live="polite">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+      <h2 id="run-title" style="margin:0;font-size:24px">Run</h2>
+      <button type="button" class="btn" id="stop" hidden style="min-height:40px">Stop</button>
+    </div>
+    <p class="status" id="run-status"></p>
+    <p class="note" id="usage"></p>
+    <div class="log" id="run-log"></div>
+  </div>
+  <div id="run-results" hidden>
+    <div class="run-grid" style="margin-top:20px">
+      <div class="card">
+        <h3>Verification</h3>
+        <p class="note" style="margin-bottom:8px">Does the data show what you asked for? Tolerances widen with sampling error.</p>
+        <div class="scroll" id="run-checks"></div>
+      </div>
+      <div class="card">
+        <h3>Files</h3>
+        <button type="button" class="btn primary" id="dl-all" style="width:100%;margin-bottom:12px">Download everything (.zip)</button>
+        <ul class="files" id="run-files"></ul>
+      </div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <h3>README.md (data card)</h3>
+      <pre id="run-readme" style="max-height:520px;overflow:auto"></pre>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <h2 id="how" style="color:var(--ink);font-size:22px">How it works</h2>
+  <p><b>Generate in browser</b> builds <code>generate.R</code> from your dials (specification + base engine) and runs it in R compiled to WebAssembly (webR), inside your browser. It runs twice and compares checksums, then checks that the data show what you asked for and writes a data card modelled on Datasheets for Datasets.</p>
+  <p><b>Generate with Claude</b> sends your specification and free text to Claude with your API key. Claude edits the custom section of <code>generate.R</code>, runs it here in your browser, adds a check for each feature, and writes the README. Everything Claude did is saved in <code>agent_log.json</code>.</p>
+  <p><b>Export for Claude</b> gives you the same starting point as a zip for Claude Code or the Claude app: no API key needed.</p>
+  <p>Replicate any dataset with <code>Rscript generate.R</code>. The specification and seed fully determine the files.</p>
+  <h2 id="privacy" style="color:var(--ink);font-size:22px">Privacy</h2>
+  <p>This is a static site: there is no server, no analytics and no account. Your dials are remembered in this browser. An API key you enter is sent only to the API address shown under Advanced, and stored only if you tick Remember.</p>
+  <p>All data produced here are synthetic. Parameters marked <i>illustrative</i> are placeholders, not estimates for any jurisdiction. crimesynth <span id="app-version"></span>. Code MIT; documentation CC BY 4.0.</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
