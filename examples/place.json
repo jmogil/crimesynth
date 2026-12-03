@@ -68,7 +68,8 @@
     "location": true,
     "time_of_day": true,
     "mo_text": true,
-    "outcome": true
+    "outcome": true,
+    "weapons": true
   },
   "noncrime": {
     "enabled": true,
@@ -168,6 +169,38 @@
       "child_protection": 0.15,
       "hard_negatives": true
     }
+  },
+  "weapons": {
+    "enabled": true,
+    "setting": "low",
+    "firearm_share": {
+      "homicide": 0.15,
+      "robbery": 0.08,
+      "serious_assault": 0.05,
+      "other_person": 0.005
+    },
+    "firearm_mix": {
+      "urban": {
+        "handgun": 0.55,
+        "long_gun": 0.15
+      },
+      "rural": {
+        "handgun": 0.25,
+        "long_gun": 0.45
+      }
+    },
+    "rifle_share_of_long_guns": 0.6,
+    "modified_share": 0.03,
+    "handgun_change_pp_per_year": 0,
+    "discharged": 0.2,
+    "gunshot_injury": 0.35,
+    "recovered_identified": 0.5,
+    "recovered_unidentified": 0.05,
+    "stolen_if_recovered": 0.25,
+    "privately_made_if_recovered": 0.03,
+    "firearm_offence_share": 0.3,
+    "possession_charge": 0.3,
+    "shots_fired_share": 0.02
   },
   "recording": {
     "flag_completeness": 0.6

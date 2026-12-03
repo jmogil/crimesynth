@@ -10,7 +10,7 @@ It runs as a static website on Cloudflare (any static host works). The R code ru
 
 ## Quick start
 
-Eight one-click starting points, each of which can be generated as it is or loaded into the dials for adjustment:
+Nine one-click starting points, each of which can be generated as it is or loaded into the dials for adjustment:
 
 | Quick start | What you get |
 |---|---|
@@ -19,6 +19,7 @@ Eight one-click starting points, each of which can be generated as it is or load
 | Offender careers & cohorts | 25 years; later birth cohorts offend less, start later and include more women |
 | Group disparities | Three population groups with different recorded offending and victimisation rates, plus denominators |
 | MO text & vulnerabilities | Labelled narratives: mental health, alcohol/drugs, cognitive disability, homelessness, self-harm risk, child protection, negated mentions |
+| Firearm violence (North America) | US-like gun involvement: gun types, shots fired, injuries, recovered and stolen guns, firearm offences, shots-fired calls (switch to Canada-like in the dials) |
 | Place & hot spots | Concentration at few places, a disadvantage gradient, near-repeat burglary, count panels |
 | Policy evaluation (ITS) | A reform and a temporary shock on a declining trend |
 | Messy data for teaching | Missing values, duplicates, date swaps and split IDs, each logged with its true value |
@@ -40,6 +41,7 @@ Every dataset contains `generate.R`, `spec.json`, `README.md` (the data card), `
   - `Occurrence`: start, end and reported date-times; type; Yes-or-blank flags for alcohol, drugs, firearm and DV; licensed premises; scene keyword; outcome.
   - `OffenceType`: one row per offence × offender, with clearance status and action taken (caution, notice to appear, arrest, diversion and so on).
   - `ModusOperandi`: narrative text and location type.
+  - `Weapon`: one row per occurrence with a weapon, giving weapon type and, for firearms, modification, discharge, gunshot injury, recovery and origin.
   - `Person`: birth month and year, gender, population group.
   - `Address`: synthetic coordinates, suburb, district and region.
   - `PersonRelationship`: partners, ex-partners, family, associates and acquaintances; mirrored rows with effective dates.
@@ -74,7 +76,17 @@ Both layouts describe the same simulated events, and you can ask for either or b
 - **Offenders and victims**: chronic group, male share, minimum age, repeat victimisation (including repeat intimate-partner incidents), and co-offending with a youth multiplier.
 - **Victim–offender overlap**: some victims of non-family person offences are drawn from the offender pool at a similar age, with a multiplier for youth.
 - **Population groups and disparities**: up to six groups you label, with population shares and recorded offending and victimisation rate ratios. Population denominators are included.
-- **Place**: coordinates box, area grid, place concentration, disadvantage gradient, near-repeat burglary.
+- **Weapons and firearms**: a weapon for every offence against the person, and firearm offences. Settings fill the dials: low firearm prevalence (illustrative), Canada-like or US-like; every dial can then be changed.
+  - Firearm share for homicide, robbery, serious assault and other person offences.
+  - Firearm type mix (handgun, rifle, shotgun, other or unknown) for urban and rural areas, with a trend in the handgun share.
+  - Fully automatic or sawn-off firearms.
+  - Discharge and gunshot injury.
+  - Recovery by police, and origin for recovered guns: stolen, privately made, other.
+  - Firearm offences (possession, carrying, prohibited person, unsafe storage, trafficking, reckless discharge) and possession charges added to gun violence.
+  - Shots-fired calls among non-crime occurrences.
+
+  Robbery is classed as armed or unarmed according to the weapon. Weapon categories are generic, not any national coding scheme.
+- **Place**: coordinates box, area grid with urban, suburban and rural rings, place concentration, disadvantage gradient, near-repeat burglary.
 - **MO text and vulnerabilities**: person-level indicators for mental health, cognitive disability, homelessness, self-harm risk and child-protection history (youth). Alcohol/drug mentions, negated mentions, and the completeness of recorded occurrence flags are also set here.
 - **Data-quality problems**: missing values (MCAR or MAR), duplicate rows, day/month swaps and person-ID fragmentation. Every injected problem is logged with its true value.
 - **Size**: crimes, offenders, places, years, seed.
@@ -96,6 +108,11 @@ Some defaults reproduce published regularities, and the interface shows the basi
   - Age, period and cohort effects are not jointly identified (Fosse & Winship, 2019, *Annual Review of Sociology* 45). The cohort dials therefore change who offends within each calendar year and leave the period trend as set.
 - **Victim–offender overlap**: Jennings, Piquero & Reingle (2012, *Aggression and Violent Behavior* 17(1)) reviewed 37 studies; Lauritsen, Sampson & Laub (1991, *Criminology* 29(2)) linked delinquency to adolescent victimisation risk. The youth multiplier is illustrative.
 - **Co-offending**: concentrated among young offenders (Reiss, 1988, *Crime and Justice* 10). Rates are illustrative.
+- **Firearms, US-like setting**: FBI, *Crime in the United States, 2019*. Firearms were used in 73.7% of murders, 36.4% of robberies and 27.6% of aggravated assaults. Handguns were 62.1% of firearms used in murders. Expanded Homicide Data Table 8 gives the rifle and shotgun counts, and the non-firearm homicide weapon mix.
+  - The aggravated-assault weapon mix without a firearm follows *Crime in the United States, 2018*.
+  - These US proportions set the non-firearm weapon mix in every setting.
+- **Firearms, Canada-like setting**: Perreault (2026), *Firearms and violent crime in Canada, 2024* (Statistics Canada Juristat). Firearms were involved in 38% of homicides. Handguns were 59% of firearm-related violent crime in the provincial urban south and about 16% in the provincial rural north, where rifles or shotguns were 33%. Fully automatic or sawed-off firearms were about 5%, and discharge with intent was 19%. Among illegally owned homicide firearms with a known origin, 32% were stolen from a legal owner.
+  - Robbery and assault firearm shares, recovery rates, privately made guns and shots-fired calls are illustrative in every setting.
 - **Group disparities**: rate ratios are simulation parameters. The interface notes that recorded disparities in real data also reflect policing practices (Beckett, Nyrop & Pfingst, 2006, *Criminology* 44(1)).
 - **Offence classification**:
   - ABS, ANZSOC 2023 (17 divisions). Traffic placements follow the 2023 revision: drink/drug driving and unsafe driving are in Division 13; driving causing serious injury is in Division 04.
@@ -106,7 +123,8 @@ All other parameters are **illustrative** placeholders and are labelled as such 
 
 - offence mix, unsolved shares, relationship mixes, victim demographics, time-of-day profiles and the male share;
 - non-crime mix, reporting delays, clearance and action categories;
-- vulnerability mention rates and flag completeness.
+- vulnerability mention rates and flag completeness;
+- weapon details not covered by the firearm sources above.
 
 Calibrate them before treating results as realistic for a jurisdiction.
 
@@ -123,9 +141,10 @@ Calibrate them before treating results as realistic for a jurisdiction.
   - group offending and victimisation rate ratios per head of population;
   - the cohort prevalence slope (a Poisson model within calendar-year strata), the onset shift and the female-share slope;
   - every vulnerability mention rate;
+  - firearm shares by offence category, handgun shares in urban and rural areas, discharge, recovery, stolen and privately made origin, firearm offences, possession charges and shots-fired calls;
   - for the extract: foreign keys, primary keys, mirrored relationships and an offence row for every occurrence.
-- Engine test suite: 11 specifications × 3 seeds (33 runs), covering the features behind every quick start plus edge cases. Run it from the repository root with `Rscript tests/test_engine.R`; CI runs it on every engine change. In development, a 90-run seed sweep is also used to measure false failures, and the interface's predicted tables and columns are compared with the engine's output for every quick start.
-- **Cross-platform check.** In testing, the same `generate.R` (v0.2, relational extract) produced byte-identical CSVs in webR in Chrome (R 4.6.0, wasm32, data.table 1.18.6.1) and in native R 4.3.3 on x86_64 Linux (data.table 1.14.10). The engine fixes the RNG kinds, which made this possible. Identical bytes across every platform and version are still not guaranteed, because floating-point maths libraries can differ. Treat `run_info.txt` as the record of what produced a release.
+- Engine test suite: 14 specifications × 3 seeds (42 runs), covering the features behind every quick start plus edge cases. Run it from the repository root with `Rscript tests/test_engine.R`; CI runs it on every engine change. In development, a 90-run seed sweep is also used to measure false failures, and the interface's predicted tables and columns are compared with the engine's output for every quick start.
+- **Cross-platform check.** In testing, the same `generate.R` (v0.3, relational extract) produced byte-identical CSVs in webR in Chrome (R 4.6.0, wasm32, data.table 1.18.6.1) and in native R 4.3.3 on x86_64 Linux (data.table 1.14.10). The engine fixes the RNG kinds, which made this possible. Identical bytes across every platform and version are still not guaranteed, because floating-point maths libraries can differ. Treat `run_info.txt` as the record of what produced a release.
 
 Replicate any dataset with:
 
@@ -173,7 +192,12 @@ CLAUDE.md                      orientation for Claude Code working in this repo
 schema/spec.schema.json        JSON Schema for spec.json
 examples/*.json                the quick-start specifications (load them with "Load spec.json")
 tests/test_engine.R            engine regression tests (CI: .github/workflows/test-engine.yml)
+.github/ISSUE_TEMPLATE/        issue forms (problem with a run; feature request)
 ```
+
+## Feedback and issues
+
+Found a bug, or want crimesynth to simulate something it cannot yet? [Open an issue](https://github.com/jmogil/crimesynth/issues/new/choose). There are two forms: one for a problem with a run or the site, and one for a feature or data-pattern request. For a problem with a dataset, attach its `spec.json` and `output/run_info.txt`, which are enough to reproduce the run. After each run, the site's **Report a problem with this run** link opens the form with the versions, seed and any failed checks already filled in. Nothing is sent until you submit the form on GitHub.
 
 ## Licence
 

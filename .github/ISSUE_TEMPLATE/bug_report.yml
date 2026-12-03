@@ -1,0 +1,44 @@
+name: Problem with a run or the site
+description: Something failed, a check failed, or the data are wrong.
+title: "[run] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If you used **Report a problem with this run** on the site, the version fields below are already filled in.
+        Please **attach `spec.json` and `output/run_info.txt`** from your download (drag them into the box at the bottom): with those, the run can be reproduced exactly.
+  - type: input
+    id: mode
+    attributes:
+      label: How did you generate the data?
+      description: Generate in browser, Generate with Claude (which model), Export for Claude, or running generate.R yourself.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong, and what did you expect?
+      placeholder: e.g. The victims table is empty although I selected assault.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Status, errors and failed checks
+      description: Filled in automatically from the site when available. Paste any error message here.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: crimesynth and engine versions, seed and layout (shown in run_info.txt and manifest.json).
+  - type: input
+    id: environment
+    attributes:
+      label: Browser or R environment
+  - type: textarea
+    id: files
+    attributes:
+      label: spec.json and run_info.txt
+      description: Drag the files here, or paste their contents. Free text you wrote for Claude is in spec.json; remove anything you do not want to be public.

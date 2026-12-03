@@ -15,7 +15,7 @@
 ## =====================================================================
 
 suppressPackageStartupMessages(library(data.table))
-CS_ENGINE_VERSION <- "0.2.0"
+CS_ENGINE_VERSION <- "0.3.0"
 
 `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
 
@@ -43,7 +43,7 @@ cs_defaults <- function() list(
   fields = list(
     offence_type = TRUE, victim_relationship = TRUE, offender_demographics = TRUE,
     victim_demographics = TRUE, location = TRUE, time_of_day = TRUE,
-    mo_text = TRUE, outcome = TRUE),
+    mo_text = TRUE, outcome = TRUE, weapons = TRUE),
   noncrime = list(enabled = TRUE, share = 0.25, annual_pct_change = 0),   # illustrative
   demographics = list(min_age = 10L, male_share = 0.75),                  # illustrative
   population = list(size = 1000000L, annual_growth_pct = 1),              # synthetic denominators
@@ -72,6 +72,24 @@ cs_defaults <- function() list(
     mo_signals  = list(mental_health = 0.08, alcohol_drugs = 0.15, cognitive_disability = 0.03,
                        homelessness = 0.04, self_harm = 0.03, child_protection = 0.15,
                        hard_negatives = TRUE)),
+  # Weapons and firearms. Defaults are the "low firearm prevalence" setting (illustrative);
+  # the site's US-like and Canada-like settings fill these with sourced values where available.
+  weapons = list(
+    enabled = TRUE,
+    setting = "low",
+    firearm_share = list(homicide = 0.15, robbery = 0.08, serious_assault = 0.05, other_person = 0.005),
+    firearm_mix = list(urban = list(handgun = 0.55, long_gun = 0.15),   # remainder: other or unknown firearm
+                       rural = list(handgun = 0.25, long_gun = 0.45)),  # suburban areas take the average
+    rifle_share_of_long_guns = 0.6,
+    modified_share = 0.03,                 # fully automatic or sawn-off
+    handgun_change_pp_per_year = 0,        # trend in the handgun share of firearms
+    discharged = 0.2,                      # firearm fired (non-homicide violent incidents)
+    gunshot_injury = 0.35,                 # victim struck, given the firearm was fired
+    recovered_identified = 0.5, recovered_unidentified = 0.05,
+    stolen_if_recovered = 0.25, privately_made_if_recovered = 0.03,
+    firearm_offence_share = 0.3,           # firearm offences as a share of weapons offences (group 10)
+    possession_charge = 0.3,               # added possession charge on firearm violence with an identified offender
+    shots_fired_share = 0.02),             # "shots fired" calls as a share of non-crime occurrences
   recording = list(flag_completeness = 0.6),          # share of true occurrence flags recorded "Yes"
   data_quality = list(missing_pct = 0, missing_mechanism = "MCAR",
                       duplicate_pct = 0, date_error_pct = 0, id_fragmentation_pct = 0),
@@ -121,7 +139,7 @@ cs_offences <- function() {
     offence_code = c("0101", "0102", "0103", "0201", "0202", "0203", "0204", "0301", "0302",
                      "0401", "0402", "0403", "0404", "0501", "0502", "0503", "0601", "0602",
                      "0701", "0702", "0703", "0704", "0801", "0802", "0901", "0902", "0903",
-                     "1001", "1002", "1101", "1102", "1201", "1202", "1301", "1302", "1303", "1304",
+                     "1001", "1002", "1003", "1004", "1005", "1006", "1007", "1101", "1102", "1201", "1202", "1301", "1302", "1303", "1304",
                      "1401", "1402", "1403", "1501", "1601", "1701"),
     description = c("Murder", "Manslaughter", "Attempted murder",
                     "Common assault", "Assault causing bodily harm", "Serious assault (grievous harm)",
@@ -134,7 +152,10 @@ cs_offences <- function() {
                     "Shop theft", "Theft from motor vehicle", "Motor vehicle theft", "Other theft",
                     "Card or online fraud", "Other fraud or deception",
                     "Possess or use illicit drug", "Possess drug utensils", "Supply or traffic illicit drug",
-                    "Possess prohibited weapon", "Firearm offence",
+                    "Possess prohibited weapon (non-firearm)", "Unlawful possession of a firearm",
+                    "Carrying a concealed or loaded firearm", "Firearm possession by a prohibited person",
+                    "Unsafe storage of a firearm", "Unlicensed sale or trafficking of firearms",
+                    "Reckless discharge of a firearm",
                     "Property damage", "Graffiti",
                     "Public nuisance or disorderly conduct", "Obstruct or resist police",
                     "Drink or drug driving", "Unlicensed or disqualified driving",
@@ -143,7 +164,7 @@ cs_offences <- function() {
                     "Offence against government operations", "Environmental offence",
                     "Miscellaneous regulatory offence"),
     w = c(.3, .2, .5, .45, .35, .1, .1, .6, .4, .35, .3, .2, .15, .35, .5, .15, .65, .35,
-          .35, .2, .12, .33, .6, .4, .65, .2, .15, .7, .3, .75, .25, .6, .4, .4, .35, .15, .1,
+          .35, .2, .12, .33, .6, .4, .65, .2, .15, .7, .12, .06, .06, .024, .012, .024, .75, .25, .6, .4, .4, .35, .15, .1,
           .45, .4, .15, 1, 1, 1))
   x[, group := substr(offence_code, 1, 2)]
   x
@@ -153,23 +174,23 @@ cs_offences <- function() {
 ## administrative and welfare events found in police occurrence data.
 ## Weights, time-of-day profiles and place preferences are illustrative.
 cs_noncrime_types <- function() data.table(
-  nc_code = sprintf("NC%02d", 1:14),
+  nc_code = sprintf("NC%02d", 1:15),
   description = c("Non-reportable call for service", "Lost property", "Found property",
                   "Traffic crash - no injury", "Traffic crash - injury", "Concern for welfare",
                   "Mental health incident", "Missing person", "Domestic disturbance - no offence",
                   "Suspicious person or vehicle", "Noise or nuisance complaint", "Move-on direction",
-                  "Referral to support services", "Warrant executed"),
-  w = c(30, 10, 6, 6, 4, 10, 8, 5, 8, 6, 5, 3, 3, 3),
+                  "Referral to support services", "Warrant executed", "Shots fired reported - no offence identified"),
+  w = c(30, 10, 6, 6, 4, 10, 8, 5, 8, 6, 5, 3, 3, 3, 0),   # NC15 weight is set from weapons$shots_fired_share
   subject = c("none", "none", "none", "none", "none", "welfare", "mh", "missing", "domestic",
-              "none", "none", "moveon", "referral", "warrant"),
+              "none", "none", "moveon", "referral", "warrant", "none"),
   tod = c("day", "day", "day", "day", "evening", "evening", "night", "evening", "night",
-          "night", "night", "night", "day", "day"),
+          "night", "night", "night", "day", "day", "night"),
   ptype = c(NA, "Commercial", "Public space", "Public space", "Public space", "Residential",
             "Residential", "Residential", "Residential", "Public space", "Residential",
-            "Public space", "Residential", "Residential"),
+            "Public space", "Residential", "Residential", "Public space"),
   # police action recorded against the subject person (OffenceType.OffenderActionStatus); NA = none
   action = c(NA, NA, NA, NA, NA, NA, "Transported for assessment", NA, NA, NA, NA,
-             "Move-on direction issued", "Referred to support service", "Arrested on warrant"))
+             "Move-on direction issued", "Referred to support service", "Arrested on warrant", NA))
 
 cs_region_bbox <- function(geo) {
   # (lat_min, lon_min, lat_max, lon_max). "generic" is a synthetic box at
@@ -371,13 +392,17 @@ cs_places <- function(spec, n_places) {
   A[, suburb := sprintf("Suburb %03d", area_row * ns + area_col + 1L)]
   A[, district := sprintf("District %02d", (area_row %/% 3L) * nd_side + area_col %/% 3L + 1L)]
   A[, region := paste("Region", c("SW", "SE", "NW", "NE")[1L + (area_col >= ns / 2) + 2L * (area_row >= ns / 2)])]
+  # Urban / suburban / rural by distance from the centre of the box: inner 30% of cells urban, outer 30% rural
+  A[, ctr_rank := frank((area_row - (ns - 1) / 2)^2 + (area_col - (ns - 1) / 2)^2, ties.method = "first") / .N]
+  A[, area_type := fifelse(ctr_rank <= 0.3, "Urban", fifelse(ctr_rank <= 0.7, "Suburban", "Rural"))]
+  A[, ctr_rank := NULL]
   hr <- runif(3, 0, ns - 1); hc <- runif(3, 0, ns - 1)
   A[, score := Reduce(`+`, lapply(1:3, function(j)
     exp(-((area_row - hr[j])^2 + (area_col - hc[j])^2) / (2 * (ns / 4)^2)))) + rnorm(.N, 0, 0.1)]
   # Quintile 1 = most disadvantaged (SEIFA-style convention)
   A[, disadv_quintile := 6L - as.integer(cut(frank(score, ties.method = "first"), breaks = 5, labels = FALSE))]
-  P[A, `:=`(disadv_quintile = i.disadv_quintile, suburb = i.suburb, district = i.district, region = i.region),
-    on = "area_id"]
+  P[A, `:=`(disadv_quintile = i.disadv_quintile, suburb = i.suburb, district = i.district, region = i.region,
+            area_type = i.area_type), on = "area_id"]
   pc <- spec$signals$place_concentration
   k <- if (isTRUE(pc$enabled)) cs_gamma_shape_for((pc$top_pct_for_half %||% 4) / 100) else 50
   beta <- if (isTRUE(pc$enabled)) (pc$disadvantage_effect %||% 0) else 0
@@ -503,32 +528,52 @@ cs_mo_text <- function(O) {
   when[is.na(O$hour)] <- "at an unknown time"
   money <- sprintf("$%s", format(round(rlnorm(n, 6, 1)), big.mark = ",", trim = TRUE))
   oc <- O$offence_code
-  weapon <- fifelse(O$firearm, S(c("a pistol", "a firearm", "a sawn-off rifle")),
-                    S(c("a knife", "a machete", "a knuckle duster", "a broken bottle")))
+  wt <- if ("weapon_type" %in% names(O)) O$weapon_type else rep(NA_character_, n)
+  modf <- if ("firearm_modified" %in% names(O)) O$firearm_modified %in% TRUE else rep(FALSE, n)
+  disch <- if ("firearm_discharged" %in% names(O)) O$firearm_discharged %in% TRUE else rep(FALSE, n)
+  gsi <- if ("gunshot_injury" %in% names(O)) O$gunshot_injury %in% TRUE else rep(FALSE, n)
+  isfa <- wt %in% c("Handgun", "Rifle", "Shotgun", "Other or unknown firearm")
+  wphr <- fcase(wt %in% "Handgun", fifelse(modf, "a modified pistol", S(c("a handgun", "a pistol", "a revolver"))),
+                wt %in% "Rifle", fifelse(modf, "a sawn-off rifle", S(c("a rifle", "a semi-automatic rifle"))),
+                wt %in% "Shotgun", fifelse(modf, "a sawn-off shotgun", "a shotgun"),
+                wt %in% "Other or unknown firearm", S(c("a firearm", "what appeared to be a firearm")),
+                wt %in% "Knife or cutting instrument", S(c("a knife", "a machete", "a box cutter")),
+                wt %in% "Blunt object", S(c("a metal bar", "a baseball bat", "a hammer")),
+                wt %in% "Other weapon", S(c("a broken bottle", "a knuckle duster", "a syringe")),
+                default = NA_character_)
+  armed <- !is.na(wphr)
+  weapon <- fifelse(armed, wphr, S(c("a knife", "a metal bar")))
   item7 <- S(c("a wallet", "a bicycle", "a mobile phone", "fuel (drive-off)", "a handbag"))
   item7 <- fifelse(oc %in% "0701", "goods from a retail store without paying",
            fifelse(oc %in% "0702", "items from a parked vehicle",
            fifelse(oc %in% "0703", "a motor vehicle", item7)))
   premises <- fifelse(oc %in% "0602", "the business premises", "the dwelling")
   tpl <- list(
-    `01` = sprintf("Police attended %s %s following a report of a person with critical injuries. Investigation indicates the injuries were inflicted by %s.",
-                   where, when, lo_off),
+    `01` = sprintf("Police attended %s %s following a report of a person with critical injuries. Investigation indicates the injuries were inflicted by %s%s.",
+                   where, when, lo_off, fifelse(armed, paste(" using", weapon), "")),
     `02` = fifelse(oc %in% "0204",
                    sprintf("%s assaulted an attending police officer %s %s while being taken into custody.", off, where, when),
                    sprintf("%s assaulted the victim %s %s by %s. Victim sustained %s.", off, where, when,
-                           S(c("punching them several times to the face", "pushing them to the ground",
-                               "striking them with a bottle", "kicking them while they were on the ground",
-                               "grabbing them by the throat", "slapping them across the face")),
-                           S(c("minor bruising", "a laceration requiring treatment", "no visible injuries",
-                               "swelling to the face", "injuries requiring hospital treatment")))),
+                           fifelse(isfa & gsi, paste("shooting them with", weapon),
+                           fifelse(isfa & disch, paste("discharging", weapon, "towards them"),
+                           fifelse(isfa, paste("threatening them with", weapon),
+                           fifelse(wt %in% "Knife or cutting instrument", paste("stabbing them with", weapon),
+                           fifelse(armed, paste("striking them with", weapon),
+                                   S(c("punching them several times to the face", "pushing them to the ground",
+                                       "kicking them while they were on the ground",
+                                       "grabbing them by the throat", "slapping them across the face"))))))),
+                           fifelse(gsi, "a gunshot wound",
+                                   S(c("minor bruising", "a laceration requiring treatment", "no visible injuries",
+                                       "swelling to the face", "injuries requiring hospital treatment"))))),
     `03` = sprintf("Complainant reported a sexual offence committed %s. Statement obtained and matter referred to specialist investigators.",
                    S(c("at a private residence", "after a social event", "at a known address", "in a public area"))),
     `04` = fifelse(oc %in% "0404",
                    sprintf("%s drove a vehicle %s and collided with %s, who sustained serious injuries.", off, when,
                            S(c("a pedestrian", "a cyclist", "the occupant of another vehicle"))),
                    sprintf("%s %s. %s", off,
+                           fifelse(oc %in% "0401" & armed, paste("threatened the victim with", weapon),
                            S(c("sent the victim repeated threatening messages", "followed the victim on multiple occasions",
-                               "threatened to harm the victim", "engaged in conduct that endangered members of the public")),
+                               "threatened to harm the victim", "engaged in conduct that endangered members of the public"))),
                            S(c("Victim fearful for their safety.", "Screenshots provided to police.", "Witness details obtained.")))),
     `05` = fifelse(oc %in% "0503",
                    sprintf("%s demanded money from the victim and threatened to publish private material if not paid.", off),
@@ -553,7 +598,20 @@ cs_mo_text <- function(O) {
                            fifelse(oc %in% "0902", "drug utensils",
                                    S(c("a small quantity of cannabis", "a clip seal bag containing a crystalline substance",
                                        "several unlabelled tablets"))), lo_off)),
-    `10` = sprintf("Police located %s in the possession of %s %s %s.", weapon, lo_off, where, when),
+    `10` = fifelse(oc %in% "1003", sprintf("Police located %s concealed %s by %s %s %s.", weapon,
+                                         S(c("in a bag carried", "in the waistband of clothing worn", "under the seat of a vehicle driven")),
+                                         lo_off, where, when),
+           fifelse(oc %in% "1004", sprintf("Police located %s in the possession of %s, who is prohibited from possessing firearms, %s %s.",
+                                         weapon, lo_off, where, when),
+           fifelse(oc %in% "1005", sprintf("During a compliance check %s, police located %s stored unsecured and accessible.", where, weapon),
+           fifelse(oc %in% "1006", sprintf("Enquiries identified that %s sold %s to a person without a licence.", lo_off, weapon),
+           fifelse(oc %in% "1007", sprintf("%s discharged %s %s %s, endangering members of the public.", off, weapon, where, when),
+           fifelse(oc %in% "1002", sprintf("Police located %s in the possession of %s %s %s. No licence was held for the firearm.",
+                                         weapon, lo_off, where, when),
+                   sprintf("Police located %s in the possession of %s %s %s.", weapon, lo_off, where, when))))))) |>
+           (\(t10) fifelse(is.na(O$person_id) & oc %in% c("1001", "1002", "1003", "1004", "1006"),
+                           sprintf("Police located %s %s %s %s. The person responsible was not identified.", weapon,
+                                   S(c("discarded", "hidden in bushland", "abandoned in a vehicle")), where, when), t10))(),
     `11` = fifelse(oc %in% "1102",
                    sprintf("%s applied graffiti to %s %s %s.", off, S(c("a wall", "a bus shelter", "a fence")), where, when),
                    sprintf("%s damaged %s %s %s. Estimated damage approx %s.", off,
@@ -598,13 +656,30 @@ cs_mo_text <- function(O) {
     NC11 = sprintf("Complaint of excessive noise %s %s. Occupants advised.", where, when),
     NC12 = sprintf("The subject person was directed to leave %s %s after causing a disturbance.", where, when),
     NC13 = "The subject person was referred to a support service following contact with police.",
-    NC14 = "The subject person was located and arrested on an outstanding warrant.")
+    NC14 = "The subject person was located and arrested on an outstanding warrant.",
+    NC15 = sprintf("Callers reported hearing what sounded like gunshots %s %s. Police patrolled the area; %s.", where, when,
+                   S(c("no victims or offenders were located", "spent cartridge cases were located and seized",
+                       "no further information was obtained"))))
   key <- fifelse(O$class == "Crime", O$code, O$nc_code)
   txt <- character(n)
   for (k in unique(key)) {
     ix <- which(key == k)
     tk <- tpl[[k]]
     txt[ix] <- trimws(if (length(tk) == 1L) rep(tk, length(ix)) else tk[ix])
+  }
+  # Firearm circumstances (violent offences; weapons offences describe the firearm themselves)
+  if ("firearm_recovered" %in% names(O)) {
+    viol <- isfa & !(O$code %in% "10")
+    s1 <- fifelse(viol & disch & !(O$code %in% c("01", "02")),
+                  fifelse(gsi, "A shot was fired and the victim sustained a gunshot wound.", "A shot was fired; no person was struck."), "")
+    s1 <- fifelse(viol & O$code %in% "01" & gsi, "The victim sustained gunshot wounds.", s1)
+    rec <- isfa & O$firearm_recovered %in% TRUE
+    s2 <- fifelse(rec, fifelse(O$code %in% "10", "The firearm was seized.", "The firearm was later recovered and seized."), "")
+    s3 <- fifelse(rec & O$firearm_origin %in% "Stolen", "Checks indicate it had been reported stolen.",
+          fifelse(rec & O$firearm_origin %in% "Privately made (no serial number)",
+                  "It had no serial number and appeared to be privately manufactured.", ""))
+    txt <- trimws(paste(txt, s1, s2, s3))
+    txt <- gsub(" {2,}", " ", txt)
   }
   role <- fifelse(O$class == "Crime", "Offender", "Subject person")
   vp <- cs_vuln_pools()
@@ -618,6 +693,119 @@ cs_mo_text <- function(O) {
   add(O$cp_flag & !(O$nc_code %in% "NC08"), vp$cp); add(O$oc_flag & O$nc_code %in% c("NC06", "NC08"), vp$oc)
   add(O$neg_flag, vp$neg)
   txt
+}
+
+## ---------------------------------------------------------------------
+## Weapons and firearms
+## ---------------------------------------------------------------------
+# Weapon category of an offence, which selects the firearm share and the non-firearm mix
+cs_weapon_cat <- function(code, oc) {
+  fcase(oc %in% c("0101", "0102", "0103"), "homicide",
+        oc %in% c("0501", "0502"), "robbery",
+        oc %in% c("0202", "0203"), "serious_assault",
+        oc %in% c("0201", "0204", "0301", "0401"), "other_person",
+        oc %in% "0404", "vehicle",
+        code %in% "10", "weapons_offence",
+        code %in% c("01", "02", "03", "04", "05"), "no_weapon",
+        default = NA_character_)
+}
+CS_FIREARM_CODES <- c("1002", "1003", "1004", "1005", "1006", "1007")
+CS_WEAPON_LABELS <- c(handgun = "Handgun", rifle = "Rifle", shotgun = "Shotgun", ofa = "Other or unknown firearm",
+                      knife = "Knife or cutting instrument", blunt = "Blunt object",
+                      personal = "Personal weapons (hands, feet)", vehicle = "Motor vehicle",
+                      other = "Other weapon", none = "No weapon")
+# Weapon mix when no firearm is involved. Homicide: FBI Crime in the United States 2019,
+# Expanded Homicide Data Table 8 (knives 1,476; blunt objects 397; personal weapons 600;
+# all other or not stated 1,196). Robbery: CIUS 2019 robbery page (strong-arm 44.8%,
+# knives 8.5%, other dangerous weapons 10.3%). Aggravated assault: CIUS 2018 (personal
+# weapons 25.2%, knives 17.3%, other 31.5%). "Other" is split equally between blunt
+# objects and other weapons (illustrative). Other person offences: illustrative.
+cs_nonfirearm_mix <- function() list(
+  homicide        = c(knife = 1476, blunt = 397, personal = 600, other = 1196),
+  robbery         = c(personal = 44.8, knife = 8.5, blunt = 5.15, other = 5.15),
+  serious_assault = c(personal = 25.2, knife = 17.3, blunt = 15.75, other = 15.75),
+  other_person    = c(personal = 0.80, knife = 0.07, blunt = 0.05, other = 0.08),
+  weapons_offence = c(knife = 0.5, other = 0.4, blunt = 0.1))
+
+# Adds weapon columns to O (crime rows) in place; returns nothing.
+cs_weapons <- function(O, spec, OC, start_year, end_year) {
+  w <- spec$weapons
+  n <- nrow(O)
+  cat <- fifelse(O$class == "Crime", cs_weapon_cat(O$code, O$offence_code), NA_character_)
+  num <- function(x, d) { v <- suppressWarnings(as.numeric(x)); if (!length(v) || is.na(v)) d else v }
+  fs <- w$firearm_share
+  pf <- fcase(cat == "homicide", num(fs$homicide, 0), cat == "robbery", num(fs$robbery, 0),
+              cat == "serious_assault", num(fs$serious_assault, 0), cat == "other_person", num(fs$other_person, 0),
+              cat == "weapons_offence", as.numeric(O$offence_code %in% CS_FIREARM_CODES), default = 0)
+  u1 <- runif(n); u2 <- runif(n); u3 <- runif(n); u4 <- runif(n); u5 <- runif(n); u6 <- runif(n); u7 <- runif(n)
+  firearm <- !is.na(cat) & u1 < pf
+  # firearm type: urban/rural mix, suburban = average, plus a linear trend in the handgun share
+  mx <- w$firearm_mix
+  hu <- num(mx$urban$handgun, .5); lu <- num(mx$urban$long_gun, .2)
+  hr <- num(mx$rural$handgun, .3); lr <- num(mx$rural$long_gun, .4)
+  at <- O$area_type
+  h <- fifelse(at %in% "Urban", hu, fifelse(at %in% "Rural", hr, (hu + hr) / 2))
+  l <- fifelse(at %in% "Urban", lu, fifelse(at %in% "Rural", lr, (lu + lr) / 2))
+  mid <- (start_year + end_year) / 2
+  h2 <- pmin(0.98, pmax(0.01, h + num(w$handgun_change_pp_per_year, 0) / 100 * (year(O$date) - mid)))
+  l2 <- l * (1 - h2) / pmax(1e-9, 1 - h)
+  long <- fifelse(u3 < num(w$rifle_share_of_long_guns, .6), "rifle", "shotgun")
+  ftype <- fifelse(u2 < h2, "handgun", fifelse(u2 < h2 + l2, long, "ofa"))
+  # non-firearm weapon by category
+  nf <- cs_nonfirearm_mix()
+  wt <- rep(NA_character_, n)
+  wt[cat %in% "vehicle"] <- "vehicle"
+  wt[cat %in% "no_weapon"] <- "none"
+  for (k in names(nf)) {
+    ix <- which(cat %in% k & !firearm)
+    if (length(ix)) {
+      pr <- nf[[k]] / sum(nf[[k]])
+      wt[ix] <- names(pr)[findInterval(u4[ix], c(0, cumsum(pr)), rightmost.closed = TRUE, all.inside = TRUE)]
+    }
+  }
+  wt[firearm] <- ftype[firearm]
+  set(O, j = "weapon_type", value = unname(CS_WEAPON_LABELS[wt]))
+  set(O, j = "firearm", value = firearm)
+  set(O, j = "p_handgun", value = fifelse(firearm, h2, NA_real_))
+  # circumstances
+  fatal <- firearm & O$offence_code %in% c("0101", "0102")
+  disch <- firearm & fifelse(fatal, TRUE,
+                    fifelse(O$offence_code %in% "0103", u5 < 0.8,
+                    fifelse(cat %in% "weapons_offence", O$offence_code %in% "1007", u5 < num(w$discharged, 0))))
+  victim <- !is.na(O$victim_id)
+  injury <- disch & victim & (fatal | u6 < num(w$gunshot_injury, 0))
+  identified <- !is.na(O$person_id)
+  rec <- firearm & (cat %in% "weapons_offence" |
+                    u7 < fifelse(identified, num(w$recovered_identified, 0), num(w$recovered_unidentified, 0)))
+  ps <- num(w$stolen_if_recovered, 0); pp <- num(w$privately_made_if_recovered, 0)
+  u8 <- runif(n); u9 <- runif(n)
+  origin <- fifelse(!rec, NA_character_,
+             fifelse(u8 < ps, "Stolen", fifelse(u8 < ps + pp, "Privately made (no serial number)", "Other or unknown origin")))
+  set(O, j = "firearm_modified", value = fifelse(firearm, u9 < num(w$modified_share, 0), NA))
+  set(O, j = "firearm_discharged", value = fifelse(firearm, disch, NA))
+  set(O, j = "gunshot_injury", value = fifelse(firearm & victim, injury, NA))
+  set(O, j = "firearm_recovered", value = fifelse(firearm, rec, NA))
+  set(O, j = "firearm_origin", value = origin)
+  set(O, j = "weapon_cat", value = cat)
+  # robbery subtype follows the weapon: armed unless personal weapons only
+  rob <- which(cat %in% "robbery")
+  if (length(rob)) set(O, rob, "offence_code", fifelse(wt[rob] %in% "personal", "0502", "0501"))
+  # secondary weapons offences agree with the weapon, and firearm violence can carry a possession charge
+  has <- function(code) code %in% OC$offence_code
+  set(O, j = "sec_weapon", value = FALSE)
+  set(O, j = "pc_eligible", value = FALSE)
+  if (has("1001") && has("1002")) {
+    c2 <- O$offence_code2
+    fx <- which(c2 %in% CS_FIREARM_CODES & !firearm); if (length(fx)) set(O, fx, "offence_code2", "1001")
+    gx <- which(c2 %in% "1001" & firearm); if (length(gx)) set(O, gx, "offence_code2", "1002")
+    elig <- firearm & cat %in% c("homicide", "robbery", "serious_assault", "other_person") & identified & is.na(O$offence_code2)
+    u10 <- runif(n); u11 <- runif(n)
+    pcg <- elig & u10 < num(w$possession_charge, 0)
+    if (any(pcg)) set(O, which(pcg), "offence_code2", fifelse(u11[pcg] < 0.6, "1002", "1004"))
+    set(O, j = "sec_weapon", value = pcg)
+    set(O, j = "pc_eligible", value = elig)
+  }
+  invisible(NULL)
 }
 
 ## ---------------------------------------------------------------------
@@ -649,6 +837,13 @@ cs_generate <- function(spec) {
   K <- nrow(div)
   pi_all <- div$w_default / sum(div$w_default)
   OC <- cs_offences()[group %in% div$code]
+  wsp <- spec$weapons
+  fos <- if (isTRUE(wsp$enabled)) as.numeric(wsp$firearm_offence_share %||% 0.3) else 0
+  if ("10" %in% OC$group) {
+    fm <- OC$offence_code %in% CS_FIREARM_CODES
+    OC[fm, w := w / sum(w) * fos]
+    OC[offence_code == "1001", w := 1 - fos]
+  }
 
   ## 2. Calendar and intensity ------------------------------------------
   start <- as.IDate(sprintf("%d-01-01", as.integer(spec$time$start_year)))
@@ -803,7 +998,7 @@ cs_generate <- function(spec) {
   }
   I[, date := days[day]]
   set_hours(I, div$tod[I$k])
-  I[, firearm := offence_code == "1002" | (offence_code %in% c("0501", "0101", "0103") & runif(.N) < 0.25)]
+  I[, firearm := FALSE]   # set by cs_weapons() once places are known
 
   ## 6. Offender attributes on occurrences
   I[P, `:=`(offender_dob = i.dob, offender_sex = i.sex, offender_group = i.group, mh_latent = i.mh_latent,
@@ -977,6 +1172,8 @@ cs_generate <- function(spec) {
   NC <- NULL
   if (N_nc > 0) {
     NCT <- cs_noncrime_types()
+    sfs <- if (isTRUE(spec$weapons$enabled)) min(0.9, max(0, as.numeric(spec$weapons$shots_fired_share %||% 0))) else 0
+    NCT[nc_code == "NC15", w := sfs / (1 - sfs) * sum(NCT[nc_code != "NC15", w])]
     t_yrs <- as.numeric(days - days[1]) / 365.25
     G0nc <- c(0, cumsum(exp(log1p((ncs$annual_pct_change %||% 0) / 100) * t_yrs) * cs_season(spec, days)))
     NC <- data.table(day = cs_rday(G0nc, rep(1L, N_nc), rep(nd, N_nc)))
@@ -1110,12 +1307,21 @@ cs_generate <- function(spec) {
   remap <- integer(nrow(O)); remap[O$row0] <- seq_len(nrow(O))
   O[, near_repeat_of := fifelse(is.na(near_repeat_of), NA_character_, sprintf("I%07d", remap[near_repeat_of]))]
   O[, c("place_id", "lat", "lon", "place_type", "area_id", "disadv_quintile", "scene_keyword",
-        "location_type", "suburb", "district", "region", "in_precinct") :=
+        "location_type", "suburb", "district", "region", "in_precinct", "area_type") :=
       PL[place_idx, .(place_id, lat, lon, place_type, area_id, disadv_quintile, scene_keyword,
-                      location_type, suburb, district, region, in_precinct)]]
+                      location_type, suburb, district, region, in_precinct, area_type)]]
   # Keep offence subtypes consistent with the place they were assigned to
   O[class == "Crime" & code %in% "06", offence_code := fifelse(place_type == "Residential", "0601", "0602")]
   O[class == "Crime" & offence_code %in% "0701" & !(scene_keyword %in% c("Shop", "Shopping area")), offence_code := "0704"]
+  O[!is.na(offence_code2) & offence_code2 == offence_code, offence_code2 := NA_character_]
+  # Weapons (robbery subtype follows the weapon; firearm violence may add a possession charge)
+  if (isTRUE(spec$weapons$enabled)) {
+    cs_weapons(O, spec, OC, as.integer(spec$time$start_year), as.integer(spec$time$end_year))
+  } else {
+    O[, `:=`(weapon_type = NA_character_, p_handgun = NA_real_, firearm_modified = NA, firearm_discharged = NA,
+             gunshot_injury = NA, firearm_recovered = NA, firearm_origin = NA_character_, weapon_cat = NA_character_,
+             sec_weapon = FALSE, pc_eligible = FALSE)]
+  }
   O[!is.na(offence_code2) & offence_code2 == offence_code, offence_code2 := NA_character_]
   O[class == "Crime", description := OC$description[match(offence_code, OC$offence_code)]]
 
@@ -1143,7 +1349,9 @@ cs_generate <- function(spec) {
   truth <- O[, .(incident_id, class, person_id, co_offender_id, true_date = date, code, offence_code, offence_code2,
                  nc_code, place_idx, victim_id, victim_relationship, overlap_victim, offender_age, victim_age,
                  subject_id, party2_id, against_person, mh_flag, alc_flag, drg_flag, ad_any, cd_flag, hl_flag,
-                 sh_flag, cp_flag, oc_flag, neg_flag, dv_context)]
+                 sh_flag, cp_flag, oc_flag, neg_flag, dv_context, area_type, weapon_cat, weapon_type, firearm,
+                 p_handgun, firearm_modified, firearm_discharged, gunshot_injury, firearm_recovered, firearm_origin,
+                 sec_weapon, pc_eligible)]
 
   ## 14. Person registry and home addresses -----------------------------------
   PERS <- rbindlist(list(
@@ -1267,9 +1475,12 @@ cs_generate <- function(spec) {
                 n_offences = fifelse(class == "Crime", 1L + !is.na(offence_code2), 0L), status,
                 person_id, co_offender_id, offender_age,
                 age_group = fifelse(is.na(offender_age), NA_character_, fifelse(offender_age < 18L, "Youth (<18)", "Adult (18+)")),
-                offender_sex, offender_group, place_id, place_type, lat, lon, area_id, disadv_quintile, near_repeat_of,
+                offender_sex, offender_group, place_id, place_type, lat, lon, area_id, area_type, disadv_quintile, near_repeat_of,
                 victim_id, victim_relationship, victim_age,
                 victim_is_offender = !is.na(victim_id) & victim_id %chin% P$person_id, subject_id)]
+    if (isTRUE(spec$weapons$enabled) && isTRUE(f$weapons %||% TRUE))
+      FI <- cbind(FI, O[, .(weapon_type, firearm = fifelse(class == "Crime", firearm, NA), firearm_modified,
+                            firearm_discharged, gunshot_injury, firearm_recovered, firearm_origin)])
     if ("mo_text" %in% names(O) && isTRUE(f$mo_text))
       FI <- cbind(FI, O[, .(mo_text, mh_flag, alc_flag, drg_flag, cd_flag, hl_flag, sh_flag, cp_flag, oc_flag, neg_flag, dv_context)])
     drop <- character(0)
@@ -1278,7 +1489,7 @@ cs_generate <- function(spec) {
     if (!isTRUE(f$outcome)) drop <- c(drop, "status")
     if (!isTRUE(f$offender_demographics)) drop <- c(drop, "offender_age", "age_group", "offender_sex", "offender_group")
     if (!grp$enabled) drop <- c(drop, "offender_group")
-    if (!isTRUE(f$location)) drop <- c(drop, "place_id", "place_type", "lat", "lon", "area_id", "disadv_quintile", "near_repeat_of")
+    if (!isTRUE(f$location)) drop <- c(drop, "place_id", "place_type", "lat", "lon", "area_id", "area_type", "disadv_quintile", "near_repeat_of")
     if (!any(O$against_person)) drop <- c(drop, "victim_id", "victim_relationship", "victim_age", "victim_is_offender")
     if (!isTRUE(f$victim_relationship)) drop <- c(drop, "victim_relationship")
     if (!isTRUE(f$victim_demographics)) drop <- c(drop, "victim_age")
@@ -1311,7 +1522,7 @@ cs_generate <- function(spec) {
       out$flat$victims <- Vic
     }
     if ("place" %in% units) {
-      out$flat$places <- PL[, .(place_id, lat, lon, place_type, scene_keyword, area_id, suburb, district, region,
+      out$flat$places <- PL[, .(place_id, lat, lon, place_type, scene_keyword, area_id, area_type, suburb, district, region,
                                 disadv_quintile, in_precinct)]
       yrs <- as.integer(spec$time$start_year):as.integer(spec$time$end_year)
       py <- truth[class == "Crime", .N, by = .(place_id = PL$place_id[place_idx], year = year(true_date))]
@@ -1323,7 +1534,7 @@ cs_generate <- function(spec) {
       am <- am[CJ(area_id = G$areas$area_id, year_month = unique(format(days, "%Y-%m"))), on = c("area_id", "year_month")]
       am[is.na(n_crimes), n_crimes := 0L]; am[is.na(n_noncrime), n_noncrime := 0L]
       out$flat$area_month_counts <- am
-      out$flat$areas <- G$areas[, .(area_id, area_row, area_col, suburb, district, region, disadv_quintile)]
+      out$flat$areas <- G$areas[, .(area_id, area_row, area_col, area_type, suburb, district, region, disadv_quintile)]
     }
     if ("population" %in% units) out$flat$population <- if (grp$enabled) pop else pop[, !"group"]
     out$flat$offence_codes <- codes_ref
@@ -1393,7 +1604,7 @@ cs_generate <- function(spec) {
                      Gender = fifelse(is.na(sex), "U", fifelse(sex == "Female", "F", "M")), PopulationGroup = group)]
     if (!grp$enabled) Pers[, PopulationGroup := NULL]
     Addr <- PL[, .(AddressId = 30000001L + .I - 1L, Latitude = lat, Longitude = lon, Suburb = suburb, District = district,
-                   Region = region, AreaDisadvantageQuintile = disadv_quintile,
+                   Region = region, AreaType = area_type, AreaDisadvantageQuintile = disadv_quintile,
                    InEntertainmentPrecinct = fifelse(in_precinct, "Y", "N"))]
     LOA <- OU[, .(incident_id, AddressId = 30000000L + place_idx, coord_missing)]
     um <- which(LOA$coord_missing)
@@ -1457,12 +1668,24 @@ cs_generate <- function(spec) {
                    Victim, Offender, InvolvementType, OccurrenceStartDate = fmt_dt(sd))]
     PopX <- pop[, .(Year = year, Age = age, Sex = fifelse(sex == "Female", "F", "M"), PopulationGroup = group, Population = population)]
     if (!grp$enabled) PopX[, PopulationGroup := NULL]
-    out$extract <- list(Occurrence = Occ, OffenceType = OT, ModusOperandi = MOt, Person = Pers, Address = Addr,
+    yn <- function(x) fifelse(is.na(x), NA_character_, fifelse(x, "Y", "N"))
+    Wpn <- if (isTRUE(spec$weapons$enabled))
+      OU[!is.na(weapon_type) & weapon_type != "No weapon",
+         .(incident_id, weapon_type, firearm, firearm_modified, firearm_discharged, gunshot_injury, firearm_recovered, firearm_origin)]
+    else NULL
+    if (!is.null(Wpn)) {
+      setorder(Wpn, incident_id)
+      Wpn <- Wpn[, .(WeaponId = 55000001L + .I - 1L, OccurrenceId = OccId(incident_id), WeaponType = weapon_type,
+                     Firearm = yn(firearm), FirearmModified = yn(firearm_modified), Discharged = yn(firearm_discharged),
+                     GunshotInjury = yn(gunshot_injury), Recovered = yn(firearm_recovered), FirearmOrigin = firearm_origin)]
+    }
+    out$extract <- list(Occurrence = Occ, OffenceType = OT, ModusOperandi = MOt, Weapon = Wpn, Person = Pers, Address = Addr,
                         PersonRelationship = PR, LinkOccurrencePerson = LOP, LinkOccurrenceAddress = LOA,
                         LinkPersonAddress = LPA, Population = PopX,
                         OffenceCode = codes_ref[, .(OffenceCode = offence_code, Description = description,
                                                     OffenceGroup = offence_group, ANZSOC2023Division = anzsoc2023_division,
                                                     ICCSSection = iccs_section, ICCSSectionLabel = iccs_section_label)])
+    out$extract <- Filter(Negate(is.null), out$extract)
   }
 
   ## 19. Ground truth tables ------------------------------------------------------
@@ -1632,7 +1855,7 @@ cs_verify <- function(out, spec = attr(out, "spec")) {
   if (msh > 0) {
     okg <- names(Filter(function(v) length(intersect(v, tr$div$code)) > 0, tr$sec_map))
     x <- CR[code %in% okg]
-    if (nrow(x)) add("Crimes with a second offence", msh, mean(!is.na(x$offence_code2)), ptol(msh, nrow(x), 0.02) + 0.01,
+    if (nrow(x)) add("Crimes with a second offence", msh, mean(!is.na(x$offence_code2) & !x$sec_weapon), ptol(msh, nrow(x), 0.02) + 0.01,
                      "offence groups with an eligible secondary offence")
   }
 
@@ -1723,6 +1946,58 @@ cs_verify <- function(out, spec = attr(out, "spec")) {
     }
   }
 
+  ## Weapons and firearms
+  wsp <- spec$weapons
+  if (isTRUE(wsp$enabled)) {
+    fs <- wsp$firearm_share
+    for (k in c("homicide", "robbery", "serious_assault", "other_person")) {
+      x <- CR[weapon_cat %in% k]
+      tg <- as.numeric(fs[[k]] %||% 0)
+      if (nrow(x)) add(sprintf("Firearm involved: %s", gsub("_", " ", k)), tg, mean(x$firearm), ptol(tg, nrow(x), 0.01) + 0.005,
+                       sprintf("share of %s offences with a firearm; n = %d", gsub("_", " ", k), nrow(x)))
+    }
+    fa <- CR[firearm == TRUE & !(code %in% "10")]
+    for (a in c("Urban", "Rural")) {
+      x <- fa[area_type %in% a]
+      if (nrow(x) >= 20) {
+        pe <- mean(x$p_handgun)
+        add(sprintf("Handgun share of firearms: %s areas", tolower(a)), pe, mean(x$weapon_type == "Handgun"),
+            max(0.02, 3 * sqrt(sum(x$p_handgun * (1 - x$p_handgun))) / nrow(x)),
+            sprintf("violent offences with a firearm; target averages any handgun trend over the years; n = %d", nrow(x)))
+      }
+    }
+    nd <- fa[!(offence_code %in% c("0101", "0102", "0103"))]
+    if (nrow(nd)) add("Firearm discharged (non-homicide violent offences)", as.numeric(wsp$discharged %||% 0), mean(nd$firearm_discharged),
+                      ptol(as.numeric(wsp$discharged %||% 0), nrow(nd), 0.02) + 0.01, sprintf("n = %d", nrow(nd)))
+    for (idn in c(TRUE, FALSE)) {
+      x <- fa[!is.na(person_id) == idn]
+      tg <- as.numeric(if (idn) wsp$recovered_identified %||% 0 else wsp$recovered_unidentified %||% 0)
+      if (nrow(x)) add(sprintf("Firearm recovered: offender %s", if (idn) "identified" else "not identified"), tg,
+                       mean(x$firearm_recovered), ptol(tg, nrow(x), 0.02) + 0.01, sprintf("n = %d", nrow(x)))
+    }
+    rc <- CR[firearm_recovered %in% TRUE]
+    if (nrow(rc)) {
+      tg <- as.numeric(wsp$stolen_if_recovered %||% 0)
+      add("Recovered firearms reported stolen", tg, mean(rc$firearm_origin == "Stolen"), ptol(tg, nrow(rc), 0.02) + 0.01,
+          "origin is known only for recovered firearms")
+      tg <- as.numeric(wsp$privately_made_if_recovered %||% 0)
+      add("Recovered firearms privately made", tg, mean(rc$firearm_origin == "Privately made (no serial number)"),
+          ptol(tg, nrow(rc), 0.01) + 0.005)
+    }
+    wo <- CR[code %in% "10"]
+    if (nrow(wo)) add("Firearm offences as a share of weapons offences", as.numeric(wsp$firearm_offence_share %||% 0),
+                      mean(wo$offence_code %in% CS_FIREARM_CODES), ptol(as.numeric(wsp$firearm_offence_share %||% 0), nrow(wo), 0.02) + 0.01)
+    pe <- CR[pc_eligible == TRUE]
+    if (nrow(pe)) add("Possession charge added to firearm violence", as.numeric(wsp$possession_charge %||% 0), mean(pe$sec_weapon),
+                      ptol(as.numeric(wsp$possession_charge %||% 0), nrow(pe), 0.02) + 0.01,
+                      "firearm violence with an identified offender and no other second offence")
+    if (tr$N_nc > 0) {
+      tg <- min(0.9, max(0, as.numeric(wsp$shots_fired_share %||% 0)))
+      add("Shots-fired calls as a share of non-crime occurrences", tg, TT[class == "Non-crime", mean(nc_code %in% "NC15")],
+          ptol(tg, tr$N_nc, 0.005) + 0.003)
+    }
+  }
+
   ## Relational integrity of the police-style extract
   X <- out$extract
   if (length(X)) {
@@ -1733,7 +2008,8 @@ cs_verify <- function(out, spec = attr(out, "spec")) {
       orph(X$LinkOccurrencePerson$OccurrenceId, oid) + orph(X$LinkOccurrencePerson$PersonId, pid) +
       orph(X$LinkOccurrenceAddress$OccurrenceId, oid) + orph(X$LinkOccurrenceAddress$AddressId, aid) +
       orph(X$LinkPersonAddress$PersonId, pid) + orph(X$LinkPersonAddress$AddressId, aid) +
-      orph(X$PersonRelationship$Person1Id, pid) + orph(X$PersonRelationship$Person2Id, pid)
+      orph(X$PersonRelationship$Person1Id, pid) + orph(X$PersonRelationship$Person2Id, pid) +
+      orph(X$Weapon$OccurrenceId, oid)
     add("Extract: foreign keys without a matching record", 0, n_orph, 0,
         "OffenceType, ModusOperandi, link tables and PersonRelationship against Occurrence, Person and Address")
     add("Extract: duplicated primary keys (Occurrence, Person, Address)", 0,
@@ -1780,6 +2056,14 @@ cs_codebook_defs <- function() {
       "area_id", "character", "Synthetic grid area (suburb) containing the place",
       "disadv_quintile", "integer", "Area disadvantage quintile (1 = most disadvantaged)",
       "near_repeat_of", "character", "Ground truth: the burglary this near repeat was generated from",
+      "area_type", "character", "Urban / Suburban / Rural (synthetic, by distance from the centre of the box)",
+      "weapon_type", "character", "Weapon used or present (person and weapons offences; generic categories)",
+      "firearm", "logical", "A firearm was involved (crimes only)",
+      "firearm_modified", "logical", "Firearm was fully automatic or sawn-off",
+      "firearm_discharged", "logical", "Firearm was fired",
+      "gunshot_injury", "logical", "A victim was struck by gunfire (incidents with a victim)",
+      "firearm_recovered", "logical", "Firearm was recovered or seized by police",
+      "firearm_origin", "character", "Stolen / Privately made (no serial number) / Other or unknown origin; known only when recovered",
       "victim_id", "character", "Victim identifier (person offences); may be an offender's person_id",
       "victim_relationship", "character", "Victim's relationship to the offender",
       "victim_age", "integer", "Victim age in completed years",
@@ -1812,7 +2096,7 @@ cs_codebook_defs <- function() {
     d("flat", "places",
       "place_id", "character", "Place identifier", "lat", "numeric", "Latitude (WGS84)", "lon", "numeric", "Longitude (WGS84)",
       "place_type", "character", "Place type", "scene_keyword", "character", "Scene keyword",
-      "area_id", "character", "Grid area", "suburb", "character", "Synthetic suburb", "district", "character", "Synthetic police district",
+      "area_id", "character", "Grid area", "area_type", "character", "Urban / Suburban / Rural", "suburb", "character", "Synthetic suburb", "district", "character", "Synthetic police district",
       "region", "character", "Synthetic police region", "disadv_quintile", "integer", "Area disadvantage quintile (1 = most disadvantaged)",
       "in_precinct", "logical", "Inside the entertainment precinct"),
     d("flat", "place_year_counts", "place_id", "character", "Place identifier", "year", "integer", "Calendar year (true date)",
@@ -1820,7 +2104,7 @@ cs_codebook_defs <- function() {
     d("flat", "area_month_counts", "area_id", "character", "Area identifier", "year_month", "character", "YYYY-MM (true date)",
       "n_crimes", "integer", "Crime occurrences", "n_noncrime", "integer", "Non-crime occurrences"),
     d("flat", "areas", "area_id", "character", "Area identifier", "area_row", "integer", "Grid row (0 = southern edge)",
-      "area_col", "integer", "Grid column (0 = western edge)", "suburb", "character", "Synthetic suburb",
+      "area_col", "integer", "Grid column (0 = western edge)", "area_type", "character", "Urban / Suburban / Rural", "suburb", "character", "Synthetic suburb",
       "district", "character", "Synthetic police district", "region", "character", "Synthetic police region",
       "disadv_quintile", "integer", "Area disadvantage quintile"),
     d("flat", "population", "year", "integer", "Calendar year", "age", "integer", "Single year of age", "sex", "character", "Sex",
@@ -1855,6 +2139,14 @@ cs_codebook_defs <- function() {
       "MOId", "integer", "Unique MO record identifier (an occurrence may have duplicate MO rows)",
       "OccurrenceId", "integer", "Occurrence identifier", "LocationType", "character", "Broad location type",
       "MOText", "character", "Synthetic MO narrative (labels in truth/mo_labels)"),
+    d("extract", "Weapon",
+      "WeaponId", "integer", "Unique weapon record identifier", "OccurrenceId", "integer", "Occurrence",
+      "WeaponType", "character", "Weapon category (generic)", "Firearm", "character", "Y / N",
+      "FirearmModified", "character", "Y = fully automatic or sawn-off (firearms only)",
+      "Discharged", "character", "Y = firearm fired (firearms only)",
+      "GunshotInjury", "character", "Y = a victim was struck (firearm incidents with a victim)",
+      "Recovered", "character", "Y = firearm recovered or seized",
+      "FirearmOrigin", "character", "Stolen / Privately made (no serial number) / Other or unknown origin; blank if not recovered"),
     d("extract", "Person",
       "PersonId", "integer", "Unique person identifier (offenders, victims and other involved persons)",
       "BirthMonthYearDate", "date", "Birth month and year (day set to 01)", "Gender", "character", "M / F / U",
@@ -1863,6 +2155,7 @@ cs_codebook_defs <- function() {
       "AddressId", "integer", "Unique address identifier", "Latitude", "numeric", "Latitude (synthetic; NULL when unplotted)",
       "Longitude", "numeric", "Longitude (synthetic; NULL when unplotted)", "Suburb", "character", "Synthetic suburb",
       "District", "character", "Synthetic police district", "Region", "character", "Synthetic police region",
+      "AreaType", "character", "Urban / Suburban / Rural",
       "AreaDisadvantageQuintile", "integer", "Area disadvantage quintile (1 = most disadvantaged)",
       "InEntertainmentPrecinct", "character", "Y / N"),
     d("extract", "PersonRelationship",

@@ -1,8 +1,10 @@
 // crimesynth: specification model, defaults, presets and serialisers.
 // The spec mirrors cs_defaults() in generator/engine.R; keep the two in step.
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 export const SPEC_VERSION = '2.0';
+export const REPO_URL = 'https://github.com/jmogil/crimesynth';
+export const SITE_URL = 'https://crimesynth.synthdata.workers.dev/';
 
 // Offence groups follow the 17 ANZSOC 2023 divisions (ABS, released 30/11/2023);
 // `iccs` is an approximate concordance to ICCS v1.0 sections (UNODC 2015) made
@@ -61,7 +63,33 @@ export const SOURCES = {
   lauritsen91: 'Lauritsen, Sampson & Laub (1991), Criminology 29(2): 265-292: delinquent involvement raised adolescents’ risk of victimisation.',
   reiss: 'Reiss (1988), Co-offending and criminal careers, Crime and Justice 10: 117-170: co-offending is most common among young offenders and declines with age.',
   beckett: 'Beckett, Nyrop & Pfingst (2006), Criminology 44(1): 105-138: racial disparity in Seattle drug arrests reflected police organisational practices, not only differences in offending.',
+  fbi2019: 'FBI (2020), Crime in the United States, 2019: firearms were used in 73.7% of murders, 36.4% of robberies and 27.6% of aggravated assaults; handguns were 62.1% of firearms used in murders (Expanded Homicide Data Table 8: 6,368 handguns, 364 rifles, 200 shotguns, 3,326 other or type not stated).',
+  fbi2018: 'FBI (2019), Crime in the United States, 2018, aggravated assault: firearms 26.1%, personal weapons 25.2%, knives or cutting instruments 17.3%, other weapons 31.5%.',
+  statcan2024: 'Perreault (2026), Firearms and violent crime in Canada, 2024, Juristat (Statistics Canada 85-002-X): firearms in 38% of homicides; handguns in 59% of firearm-related violent crime in the provincial urban south and about 16% in the provincial rural north (rifles or shotguns 33%); fully automatic or sawed-off firearms about 5% overall; discharge with intent 19%; 32% of illegally owned homicide firearms with a known origin were stolen from a legal Canadian owner.',
 };
+
+// Weapon settings. Values without a source in the note are illustrative in every setting.
+export const WEAPON_SETTINGS = {
+  low: { label: 'Low firearm prevalence (illustrative)', note: 'All values illustrative.',
+    v: { firearm_share: { homicide: 0.15, robbery: 0.08, serious_assault: 0.05, other_person: 0.005 },
+      firearm_mix: { urban: { handgun: 0.55, long_gun: 0.15 }, rural: { handgun: 0.25, long_gun: 0.45 } },
+      rifle_share_of_long_guns: 0.6, modified_share: 0.03, handgun_change_pp_per_year: 0, discharged: 0.2, gunshot_injury: 0.35,
+      recovered_identified: 0.5, recovered_unidentified: 0.05, stolen_if_recovered: 0.25, privately_made_if_recovered: 0.03,
+      firearm_offence_share: 0.3, possession_charge: 0.3, shots_fired_share: 0.02 } },
+  canada: { label: 'Canada-like', note: 'Sourced (Statistics Canada, 2024): firearm share of homicides; urban and rural handgun and long-gun shares (provincial urban south, provincial rural north); modified share; discharged (discharge-with-intent share); stolen among recovered (homicide firearms with a known illegal origin). Other values illustrative.',
+    v: { firearm_share: { homicide: 0.38, robbery: 0.12, serious_assault: 0.04, other_person: 0.005 },
+      firearm_mix: { urban: { handgun: 0.59, long_gun: 0.10 }, rural: { handgun: 0.16, long_gun: 0.33 } },
+      rifle_share_of_long_guns: 0.6, modified_share: 0.053, handgun_change_pp_per_year: 0, discharged: 0.19, gunshot_injury: 0.35,
+      recovered_identified: 0.5, recovered_unidentified: 0.05, stolen_if_recovered: 0.32, privately_made_if_recovered: 0.03,
+      firearm_offence_share: 0.5, possession_charge: 0.4, shots_fired_share: 0.02 } },
+  us: { label: 'US-like', note: 'Sourced (FBI Crime in the United States, 2019): firearm shares of homicide, robbery and aggravated (serious) assault; handgun and long-gun shares (national, used for urban areas); rifle share of long guns. Rural mix and other values illustrative.',
+    v: { firearm_share: { homicide: 0.737, robbery: 0.364, serious_assault: 0.276, other_person: 0.01 },
+      firearm_mix: { urban: { handgun: 0.621, long_gun: 0.055 }, rural: { handgun: 0.45, long_gun: 0.25 } },
+      rifle_share_of_long_guns: 0.645, modified_share: 0.02, handgun_change_pp_per_year: 0, discharged: 0.3, gunshot_injury: 0.35,
+      recovered_identified: 0.5, recovered_unidentified: 0.05, stolen_if_recovered: 0.2, privately_made_if_recovered: 0.05,
+      firearm_offence_share: 0.7, possession_charge: 0.4, shots_fired_share: 0.05 } },
+};
+export const weaponSetting = (key) => ({ enabled: true, setting: key, ...JSON.parse(JSON.stringify(WEAPON_SETTINGS[key].v)) });
 
 export const LAYOUTS = [
   ['both', 'Both: analysis-ready files and a relational police extract'],
@@ -88,7 +116,7 @@ export function defaultSpec() {
     },
     fields: {
       offence_type: true, victim_relationship: true, offender_demographics: true,
-      victim_demographics: true, location: true, time_of_day: true, mo_text: true, outcome: true,
+      victim_demographics: true, location: true, time_of_day: true, mo_text: true, outcome: true, weapons: true,
     },
     noncrime: { enabled: true, share: 0.25, annual_pct_change: 0 },
     demographics: { min_age: 10, male_share: 0.75 },
@@ -111,6 +139,7 @@ export function defaultSpec() {
       mo_signals: { mental_health: 0.08, alcohol_drugs: 0.15, cognitive_disability: 0.03, homelessness: 0.04,
         self_harm: 0.03, child_protection: 0.15, hard_negatives: true },
     },
+    weapons: weaponSetting('low'),
     recording: { flag_completeness: 0.6 },
     data_quality: { missing_pct: 0, missing_mechanism: 'MCAR', duplicate_pct: 0, date_error_pct: 0, id_fragmentation_pct: 0 },
     free_text: '',
@@ -157,6 +186,15 @@ export const PRESETS = [
         homelessness: 0.08, self_harm: 0.05, child_protection: 0.25, hard_negatives: true });
       s.noncrime.share = 0.35; s.fields.mo_text = true;
       s.title = 'Police MO narratives with labelled vulnerabilities'; return s; } },
+  { id: 'guns', label: 'Firearm violence (North America)',
+    blurb: 'Violent crime with US-like gun involvement: gun types, shots fired, injuries, recovered and stolen guns, firearm offences and shots-fired calls. Switch to Canada-like under Weapons.',
+    apply: s => {
+      s.units = ['incident', 'victim', 'place'];
+      s.offence.divisions = ['01', '02', '03', '04', '05', '10'];
+      s.weapons = weaponSetting('us');
+      s.signals.near_repeat.enabled = false;
+      s.noncrime.share = 0.3;
+      s.title = 'Firearm violence (US-like setting)'; return s; } },
   { id: 'place', label: 'Place & hot spots',
     blurb: 'Crime concentrated at few places, a disadvantage gradient and near-repeat burglary, with place-year and area-month panels.',
     apply: s => {
@@ -345,6 +383,12 @@ export function estimate(spec) {
     if (new Set(spec.groups.labels.map(l => String(l).trim())).size < spec.groups.labels.length) warnings.push('Group labels must be different from each other.');
   }
   if (+spec.overlap.youth_age <= +spec.demographics.min_age) warnings.push('The youth age cut-off is at or below the minimum age, so there are no youth offenders.');
+  const wp = spec.weapons;
+  if (wp.enabled) {
+    if (!divs.some(d => ['01', '02', '03', '04', '05', '10'].includes(d.code))) warnings.push('Weapon details apply to offences against the person and weapons offences, and none are selected.');
+    for (const a of ['urban', 'rural']) { const m = wp.firearm_mix[a]; if (+m.handgun + +m.long_gun > 1.0001) warnings.push(`The ${a} handgun and long-gun shares add to more than 100%.`); }
+    if (+wp.stolen_if_recovered + +wp.privately_made_if_recovered > 1.0001) warnings.push('Stolen and privately made shares add to more than 100%.');
+  }
   if ((spec.free_text || '').trim()) warnings.push('Free-text features need Claude: use "Generate with Claude" or "Export for Claude". "Generate in browser" ignores them.');
   return { N, Ns, Nu, Nnc, n, perOffender: n ? Ns / n : 0, divs, W, warnings };
 }
@@ -410,7 +454,7 @@ export function schema(spec) {
     inc.push('person_id');
     if (+spec.co_offending.share > 0) inc.push('co_offender_id');
     if (f.offender_demographics) inc.push('offender_age', 'age_group', 'offender_sex', ...(g ? ['offender_group'] : []));
-    if (f.location) inc.push('place_id', 'place_type', 'lat', 'lon', 'area_id', 'disadv_quintile', 'near_repeat_of');
+    if (f.location) inc.push('place_id', 'place_type', 'lat', 'lon', 'area_id', 'area_type', 'disadv_quintile', 'near_repeat_of');
     if (anyPerson) {
       inc.push('victim_id');
       if (f.victim_relationship) inc.push('victim_relationship');
@@ -418,16 +462,17 @@ export function schema(spec) {
       inc.push('victim_is_offender');
     }
     if (est.Nnc > 0) inc.push('subject_id');
+    if (spec.weapons.enabled && f.weapons) inc.push('weapon_type', 'firearm', 'firearm_modified', 'firearm_discharged', 'gunshot_injury', 'firearm_recovered', 'firearm_origin');
     if (f.mo_text) inc.push('mo_text', 'mh_flag', 'alc_flag', 'drg_flag', 'cd_flag', 'hl_flag', 'sh_flag', 'cp_flag', 'oc_flag', 'neg_flag', 'dv_context');
     t.push(['flat/incidents', inc]);
     const dem = d => (d ? ['sex', 'dob', 'birth_year'] : []);
     if (u.includes('offender')) t.push(['flat/offenders', ['person_id', ...dem(f.offender_demographics), ...(g ? ['group'] : []), 'chronic_latent', 'n_offences_recorded', 'first_offence', 'last_offence', 'n_offence_groups', 'ever_victim']]);
     if (u.includes('victim') && anyPerson) t.push(['flat/victims', ['person_id', ...dem(f.victim_demographics), ...(g ? ['group'] : []), 'n_victimisations', 'first_victimisation', 'last_victimisation', 'is_offender']]);
     if (u.includes('place')) {
-      t.push(['flat/places', ['place_id', 'lat', 'lon', 'place_type', 'scene_keyword', 'area_id', 'suburb', 'district', 'region', 'disadv_quintile', 'in_precinct']]);
+      t.push(['flat/places', ['place_id', 'lat', 'lon', 'place_type', 'scene_keyword', 'area_id', 'area_type', 'suburb', 'district', 'region', 'disadv_quintile', 'in_precinct']]);
       t.push(['flat/place_year_counts', ['place_id', 'year', 'n_crimes']]);
       t.push(['flat/area_month_counts', ['area_id', 'year_month', 'n_crimes', 'n_noncrime']]);
-      t.push(['flat/areas', ['area_id', 'area_row', 'area_col', 'suburb', 'district', 'region', 'disadv_quintile']]);
+      t.push(['flat/areas', ['area_id', 'area_row', 'area_col', 'area_type', 'suburb', 'district', 'region', 'disadv_quintile']]);
     }
     if (u.includes('population')) t.push(['flat/population', ['year', 'age', 'sex', ...(g ? ['group'] : []), 'population']]);
     t.push(['flat/offence_codes', ['offence_code', 'description', 'offence_group_code', 'offence_group', 'anzsoc2023_division', 'iccs_section', 'iccs_section_label']]);
@@ -436,8 +481,10 @@ export function schema(spec) {
     t.push(['extract/Occurrence', ['OccurrenceId', 'OccurrenceStartDate', 'OccurrenceEndDate', 'ReportedDate', 'OccurrenceType', 'FirearmInvolved', 'AlcoholInvolved', 'DrugsInvolved', 'DVIndicator', 'RelatedtoLicencedPremises', 'SceneKeyword', 'OccurrenceOutcome']]);
     t.push(['extract/OffenceType', ['OffenceId', 'OccurrenceId', 'OffenceCode', 'Description', 'OffenceGroup', 'ANZSOC2023Division', 'ICCSSection', 'ClearedType', 'OffenderActionStatus', 'OffenderId', 'VictimId']]);
     t.push(['extract/ModusOperandi', ['MOId', 'OccurrenceId', 'LocationType', 'MOText']]);
+    if (spec.weapons.enabled && divs.some(d => ['01', '02', '03', '04', '05', '10'].includes(d.code)))
+      t.push(['extract/Weapon', ['WeaponId', 'OccurrenceId', 'WeaponType', 'Firearm', 'FirearmModified', 'Discharged', 'GunshotInjury', 'Recovered', 'FirearmOrigin']]);
     t.push(['extract/Person', ['PersonId', 'BirthMonthYearDate', 'Gender', ...(g ? ['PopulationGroup'] : [])]]);
-    t.push(['extract/Address', ['AddressId', 'Latitude', 'Longitude', 'Suburb', 'District', 'Region', 'AreaDisadvantageQuintile', 'InEntertainmentPrecinct']]);
+    t.push(['extract/Address', ['AddressId', 'Latitude', 'Longitude', 'Suburb', 'District', 'Region', 'AreaType', 'AreaDisadvantageQuintile', 'InEntertainmentPrecinct']]);
     t.push(['extract/PersonRelationship', ['PersonRelationshipId', 'Person1Id', 'Person2Id', 'RelationshipType', 'EffectiveFromDate', 'EffectiveToDate']]);
     t.push(['extract/LinkOccurrencePerson', ['OccurrencePersonInvId', 'OccurrenceId', 'PersonId', 'Victim', 'Offender', 'InvolvementType', 'OccurrenceStartDate']]);
     t.push(['extract/LinkOccurrenceAddress', ['OccurrenceAddressInvId', 'OccurrenceId', 'AddressId']]);

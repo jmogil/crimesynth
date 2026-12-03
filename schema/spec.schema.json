@@ -27,7 +27,7 @@
       "offence_type": { "type": "boolean" }, "victim_relationship": { "type": "boolean" },
       "offender_demographics": { "type": "boolean" }, "victim_demographics": { "type": "boolean" },
       "location": { "type": "boolean" }, "time_of_day": { "type": "boolean" },
-      "mo_text": { "type": "boolean" }, "outcome": { "type": "boolean" } } },
+      "mo_text": { "type": "boolean" }, "weapons": { "type": "boolean" }, "outcome": { "type": "boolean" } } },
     "demographics": { "type": "object", "properties": {
       "min_age": { "type": "integer", "minimum": 5, "maximum": 18 },
       "male_share": { "type": "number", "minimum": 0, "maximum": 1 } } },
@@ -88,6 +88,19 @@
       "youth_multiplier": { "type": "number", "minimum": 1 }, "youth_age": { "type": "integer", "minimum": 10, "maximum": 25 } } },
     "co_offending": { "type": "object", "properties": {
       "share": { "type": "number", "minimum": 0, "maximum": 1 }, "youth_multiplier": { "type": "number", "minimum": 1 } } },
+    "weapons": { "type": "object", "description": "Weapon type and firearm circumstances (generic labels)", "properties": {
+      "enabled": { "type": "boolean" },
+      "setting": { "enum": ["low", "canada", "us", "custom"], "description": "Which preset filled the values (documentation only)" },
+      "firearm_share": { "type": "object", "properties": {
+        "homicide": { "type": "number", "minimum": 0, "maximum": 1 }, "robbery": { "type": "number", "minimum": 0, "maximum": 1 }, "serious_assault": { "type": "number", "minimum": 0, "maximum": 1 }, "other_person": { "type": "number", "minimum": 0, "maximum": 1 } } },
+      "firearm_mix": { "type": "object", "properties": {
+        "urban": { "type": "object", "properties": { "handgun": { "type": "number", "minimum": 0, "maximum": 1 }, "long_gun": { "type": "number", "minimum": 0, "maximum": 1 } } },
+        "rural": { "type": "object", "properties": { "handgun": { "type": "number", "minimum": 0, "maximum": 1 }, "long_gun": { "type": "number", "minimum": 0, "maximum": 1 } } } } },
+      "rifle_share_of_long_guns": { "type": "number", "minimum": 0, "maximum": 1 }, "modified_share": { "type": "number", "minimum": 0, "maximum": 1 },
+      "handgun_change_pp_per_year": { "type": "number", "minimum": -10, "maximum": 10 },
+      "discharged": { "type": "number", "minimum": 0, "maximum": 1 }, "gunshot_injury": { "type": "number", "minimum": 0, "maximum": 1 }, "recovered_identified": { "type": "number", "minimum": 0, "maximum": 1 }, "recovered_unidentified": { "type": "number", "minimum": 0, "maximum": 1 },
+      "stolen_if_recovered": { "type": "number", "minimum": 0, "maximum": 1 }, "privately_made_if_recovered": { "type": "number", "minimum": 0, "maximum": 1 },
+      "firearm_offence_share": { "type": "number", "minimum": 0, "maximum": 1 }, "possession_charge": { "type": "number", "minimum": 0, "maximum": 1 }, "shots_fired_share": { "type": "number", "minimum": 0, "maximum": 0.9 } } },
     "recording": { "type": "object", "properties": {
       "flag_completeness": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of true occurrence flags recorded as Yes" } } },
     "data_quality": { "type": "object", "properties": {

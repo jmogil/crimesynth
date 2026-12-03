@@ -33,6 +33,7 @@
     <a href="#how">How it works</a>
     <a href="#privacy">Privacy</a>
     <a href="https://github.com/jmogil/crimesynth" id="repo-link">Source</a>
+    <a href="https://github.com/jmogil/crimesynth/issues/new/choose">Report an issue</a>
   </nav>
 </header>
 
@@ -109,6 +110,7 @@
       <button type="button" class="btn" id="stop" hidden style="min-height:40px">Stop</button>
     </div>
     <p class="status" id="run-status"></p>
+    <p class="note"><a id="run-report" href="https://github.com/jmogil/crimesynth/issues/new/choose" target="_blank" rel="noopener" hidden>Report a problem with this run</a></p>
     <p class="note" id="usage"></p>
     <div class="log" id="run-log"></div>
   </div>
@@ -139,8 +141,10 @@
   <p><b>Export for Claude</b> gives you the same starting point as a zip for Claude Code or the Claude app: no API key needed.</p>
   <p>Replicate any dataset with <code>Rscript generate.R</code>. The specification and seed fully determine the files.</p>
   <p><b>What you get.</b> <code>output/flat/</code> holds analysis-ready tables (one row per incident, offender, victim, place; count panels; population denominators). <code>output/extract/</code> holds a relational extract in the shape of a police records system: Occurrence, OffenceType, ModusOperandi, Person, Address and PersonRelationship, plus link tables, with integer keys and non-crime occurrences alongside crimes. <code>output/truth/</code> holds what an analyst would not normally see: latent offender types, labels for every narrative, and the true value behind every injected error. Offence groups follow the ANZSOC 2023 divisions, with an approximate ICCS section for international use; every name, place and code is generic.</p>
+  <h2 id="feedback" style="color:var(--ink);font-size:22px">Feedback</h2>
+  <p>Found a bug, or want crimesynth to simulate something it cannot yet? <a href="https://github.com/jmogil/crimesynth/issues/new/choose">Open an issue on GitHub</a> (a free GitHub account is needed). For a problem with a dataset, attach its <code>spec.json</code> and <code>output/run_info.txt</code>: with those, anyone can reproduce the run. After each run, <i>Report a problem with this run</i> opens the form with the versions and any failed checks already filled in.</p>
   <h2 id="privacy" style="color:var(--ink);font-size:22px">Privacy</h2>
-  <p>This is a static site: there is no server, no analytics and no account. Your dials are remembered in this browser. An API key you enter is sent only to the API address shown under Advanced, and stored only if you tick Remember.</p>
+  <p>This is a static site: there is no server, no analytics and no account. Your dials are remembered in this browser. An API key you enter is sent only to the API address shown under Advanced, and stored only if you tick Remember. The issue links open GitHub with details filled in; nothing is sent until you submit the form there.</p>
   <p>All data produced here are synthetic. Parameters marked <i>illustrative</i> are placeholders, not estimates for any jurisdiction. crimesynth <span id="app-version"></span>. Code MIT; documentation CC BY 4.0.</p>
 </footer>
 

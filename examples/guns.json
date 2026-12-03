@@ -1,0 +1,195 @@
+{
+  "spec_version": "2.0",
+  "title": "Firearm violence (US-like setting)",
+  "seed": 20261202,
+  "layout": "both",
+  "units": [
+    "incident",
+    "victim",
+    "place"
+  ],
+  "size": {
+    "n_incidents": 20000,
+    "n_persons": 4000,
+    "n_places": 2000
+  },
+  "time": {
+    "start_year": 2010,
+    "end_year": 2024
+  },
+  "offence": {
+    "classification": "ANZSOC 2023 divisions",
+    "divisions": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "10"
+    ],
+    "weights": {
+      "10": 2,
+      "01": 0.2,
+      "02": 14,
+      "03": 3,
+      "04": 3,
+      "05": 1.5
+    },
+    "specialisation": "moderate",
+    "include_unsolved": true,
+    "multi_offence_share": 0.15
+  },
+  "fields": {
+    "offence_type": true,
+    "victim_relationship": true,
+    "offender_demographics": true,
+    "victim_demographics": true,
+    "location": true,
+    "time_of_day": true,
+    "mo_text": true,
+    "outcome": true,
+    "weapons": true
+  },
+  "noncrime": {
+    "enabled": true,
+    "share": 0.3,
+    "annual_pct_change": 0
+  },
+  "demographics": {
+    "min_age": 10,
+    "male_share": 0.75
+  },
+  "population": {
+    "size": 1000000,
+    "annual_growth_pct": 1
+  },
+  "cohort": {
+    "prevalence_change_pct": 0,
+    "onset_shift_per_decade": 0,
+    "female_share_change_per_decade": 0
+  },
+  "groups": {
+    "enabled": false,
+    "labels": [
+      "Group A",
+      "Group B",
+      "Group C"
+    ],
+    "shares": [
+      0.8,
+      0.15,
+      0.05
+    ],
+    "offending_rr": [
+      1,
+      1,
+      1
+    ],
+    "victimisation_rr": [
+      1,
+      1,
+      1
+    ]
+  },
+  "overlap": {
+    "enabled": true,
+    "share": 0.1,
+    "youth_multiplier": 2.5,
+    "youth_age": 18
+  },
+  "co_offending": {
+    "share": 0.1,
+    "youth_multiplier": 2
+  },
+  "geography": {
+    "region": "generic",
+    "bbox": null,
+    "n_areas_side": 10
+  },
+  "signals": {
+    "trend": {
+      "annual_pct_change": -2
+    },
+    "seasonality": {
+      "enabled": true,
+      "amplitude": 0.12,
+      "peak_month": 1
+    },
+    "weekly": {
+      "enabled": true,
+      "weekend_uplift": 0.3
+    },
+    "policy_events": [],
+    "offender_concentration": {
+      "chronic_share": 0.18,
+      "offence_share": 0.52
+    },
+    "place_concentration": {
+      "enabled": true,
+      "top_pct_for_half": 4,
+      "disadvantage_effect": 0.3
+    },
+    "repeat_victimisation": {
+      "level": "moderate",
+      "ipv_same_partner": 0.85
+    },
+    "near_repeat": {
+      "enabled": false,
+      "share": 0.1,
+      "max_days": 14,
+      "max_metres": 400
+    },
+    "mo_signals": {
+      "mental_health": 0.08,
+      "alcohol_drugs": 0.15,
+      "cognitive_disability": 0.03,
+      "homelessness": 0.04,
+      "self_harm": 0.03,
+      "child_protection": 0.15,
+      "hard_negatives": true
+    }
+  },
+  "weapons": {
+    "enabled": true,
+    "setting": "us",
+    "firearm_share": {
+      "homicide": 0.737,
+      "robbery": 0.364,
+      "serious_assault": 0.276,
+      "other_person": 0.01
+    },
+    "firearm_mix": {
+      "urban": {
+        "handgun": 0.621,
+        "long_gun": 0.055
+      },
+      "rural": {
+        "handgun": 0.45,
+        "long_gun": 0.25
+      }
+    },
+    "rifle_share_of_long_guns": 0.645,
+    "modified_share": 0.02,
+    "handgun_change_pp_per_year": 0,
+    "discharged": 0.3,
+    "gunshot_injury": 0.35,
+    "recovered_identified": 0.5,
+    "recovered_unidentified": 0.05,
+    "stolen_if_recovered": 0.2,
+    "privately_made_if_recovered": 0.05,
+    "firearm_offence_share": 0.7,
+    "possession_charge": 0.4,
+    "shots_fired_share": 0.05
+  },
+  "recording": {
+    "flag_completeness": 0.6
+  },
+  "data_quality": {
+    "missing_pct": 0,
+    "missing_mechanism": "MCAR",
+    "duplicate_pct": 0,
+    "date_error_pct": 0,
+    "id_fragmentation_pct": 0
+  },
+  "free_text": ""
+}

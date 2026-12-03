@@ -1,0 +1,22 @@
+name: Feature or data pattern request
+description: Suggest a dial, a table, or a pattern crimesynth should be able to simulate.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like crimesynth to do?
+      placeholder: e.g. Let me set the share of firearm incidents involving stolen guns.
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: What would you use it for?
+      description: Teaching, testing a method, building a pipeline, etc. This helps decide defaults.
+  - type: textarea
+    id: sources
+    attributes:
+      label: Published sources for the pattern (if any)
+      description: crimesynth bases defaults on specific published sources where possible and labels everything else as illustrative. Citations or links help.

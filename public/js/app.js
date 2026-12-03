@@ -1,5 +1,5 @@
 // crimesynth: user interface
-import { APP_VERSION, DIVISIONS, REGIONS, SOURCES, PRESETS, FREE_TEXT_EXAMPLES, LAYOUTS, UNITS, defaultSpec, clone, getPath, setPath,
+import { APP_VERSION, REPO_URL, DIVISIONS, REGIONS, SOURCES, PRESETS, FREE_TEXT_EXAMPLES, LAYOUTS, UNITS, WEAPON_SETTINGS, weaponSetting, defaultSpec, clone, getPath, setPath,
   composeGenerateR, estimate, monthlySeries, schema, engineSpec, mergeSpec } from './spec.js';
 import { ensureR, runGenerator, readBytes, readText, writeText, removeFile, stopR, WEBR_VERSION } from './runtime.js';
 import { runAgent, MODELS } from './agent.js';
@@ -22,6 +22,7 @@ let assets = null;          // { engine, protocol }
 let result = null;          // last successful run: { files: Map(path -> Uint8Array), name }
 let abort = null;
 let activePreset = null;   // quick start last applied (highlight only)
+let runCtx = null;         // what the last run did, for the "Report a problem" link
 
 async function loadAssets() {
   if (assets) return assets;
@@ -52,7 +53,7 @@ const SECTIONS = [
         h: 'The relational extract follows the structure of a police records warehouse: occurrences, offences, MO narratives, persons, addresses and person relationships, joined by integer IDs. Both layouts describe the same simulated events.' },
       { t: 'units' }] },
   { id: 'fields', title: 'Fields (analysis-ready incidents)', open: false,
-    sum: s => s.layout === 'extract' ? 'Not used by the relational extract, which always has the full set' : Object.entries(s.fields).filter(([, v]) => v).length + ' of 8 field groups',
+    sum: s => s.layout === 'extract' ? 'Not used by the relational extract, which always has the full set' : Object.entries(s.fields).filter(([, v]) => v).length + ' of 9 field groups',
     fields: [
       { p: 'fields.offence_type', t: 'bool', l: 'Offence type', s: 'Offence code and group (ANZSOC 2023 divisions, ICCS concordance)' },
       { p: 'fields.time_of_day', t: 'bool', l: 'Time of day', s: 'Hour, by offence-specific profile' },
@@ -61,7 +62,8 @@ const SECTIONS = [
       { p: 'fields.victim_relationship', t: 'bool', l: 'Victim relationship', s: 'Intimate partner, family, acquaintance, stranger' },
       { p: 'fields.victim_demographics', t: 'bool', l: 'Victim demographics', s: 'Age at offence, sex, date of birth' },
       { p: 'fields.location', t: 'bool', l: 'Location', s: 'Place, place type, latitude/longitude, area, disadvantage' },
-      { p: 'fields.mo_text', t: 'bool', l: 'Police MO text', s: 'Narratives with labelled signals' }] },
+      { p: 'fields.mo_text', t: 'bool', l: 'Police MO text', s: 'Narratives with labelled signals' },
+      { p: 'fields.weapons', t: 'bool', l: 'Weapons', s: 'Weapon type and firearm circumstances (set under Weapons and firearms)' }] },
   { id: 'offences', title: 'Offences', open: false,
     sum: s => `${s.offence.divisions.length} of 17 offence groups · ${s.offence.specialisation} specialisation · ${pc(s.offence.multi_offence_share)}% with a second offence`,
     fields: [
@@ -118,6 +120,33 @@ const SECTIONS = [
       { p: 'overlap.share', t: 'pct', l: 'Share (adult offenders)', u: '% of incidents', min: 0, max: 60, tag: 'illustrative', basis: 'jennings' },
       { p: 'overlap.youth_multiplier', t: 'num', l: 'Youth multiplier', u: '×', step: 0.5, min: 1, max: 6, tag: 'illustrative', basis: 'lauritsen91' },
       { p: 'overlap.youth_age', t: 'int', l: 'Youth means under', u: 'years', min: 12, max: 25 }] },
+  { id: 'weapons', title: 'Weapons and firearms', open: false,
+    sum: s => s.weapons.enabled ? `${WEAPON_SETTINGS[s.weapons.setting]?.label || 'Custom'} · firearms in ${pc(s.weapons.firearm_share.homicide)}% of homicides, ${pc(s.weapons.firearm_share.robbery)}% of robberies` : 'Off: no weapon details',
+    fields: [
+      { p: 'weapons.enabled', t: 'bool', l: 'Weapon details', s: 'Weapon type for offences against the person and weapons offences, with firearm circumstances' },
+      { p: 'weapons.setting', t: 'select', l: 'Setting', wide: true, opts: [...Object.entries(WEAPON_SETTINGS).map(([k, v]) => [k, v.label]), ['custom', 'Custom (your values)']],
+        h: 'Choosing a setting fills the dials below; changing any dial makes it Custom. Labels are generic: no national weapon coding is used.' },
+      { t: 'wnote' },
+      { p: 'weapons.firearm_share.homicide', t: 'pct', l: 'Firearm: homicide', u: '%', min: 0, max: 100 },
+      { p: 'weapons.firearm_share.robbery', t: 'pct', l: 'Firearm: robbery', u: '%', min: 0, max: 100 },
+      { p: 'weapons.firearm_share.serious_assault', t: 'pct', l: 'Firearm: serious assault', u: '%', min: 0, max: 100, h: 'Assault causing bodily harm and serious assault' },
+      { p: 'weapons.firearm_share.other_person', t: 'pct', l: 'Firearm: other person offences', u: '%', min: 0, max: 30, h: 'Common assault, sexual assault, threats' },
+      { p: 'weapons.firearm_mix.urban.handgun', t: 'pct', l: 'Handguns (urban areas)', u: '% of firearms', min: 0, max: 100 },
+      { p: 'weapons.firearm_mix.urban.long_gun', t: 'pct', l: 'Rifles or shotguns (urban)', u: '% of firearms', min: 0, max: 100 },
+      { p: 'weapons.firearm_mix.rural.handgun', t: 'pct', l: 'Handguns (rural areas)', u: '% of firearms', min: 0, max: 100, h: 'Suburban areas take the average of urban and rural; the rest are other or unknown firearms' },
+      { p: 'weapons.firearm_mix.rural.long_gun', t: 'pct', l: 'Rifles or shotguns (rural)', u: '% of firearms', min: 0, max: 100 },
+      { p: 'weapons.rifle_share_of_long_guns', t: 'pct', l: 'Rifles among long guns', u: '%', min: 0, max: 100 },
+      { p: 'weapons.modified_share', t: 'pct', l: 'Fully automatic or sawn-off', u: '% of firearms', min: 0, max: 50 },
+      { p: 'weapons.handgun_change_pp_per_year', t: 'num', l: 'Trend in handgun share', u: 'pp/yr', step: 0.5, min: -5, max: 5 },
+      { p: 'weapons.discharged', t: 'pct', l: 'Firearm fired', u: '% of gun incidents', min: 0, max: 100, h: 'Non-homicide violent offences; firearm homicides are always shootings' },
+      { p: 'weapons.gunshot_injury', t: 'pct', l: 'Victim struck', u: '% when fired', min: 0, max: 100 },
+      { p: 'weapons.recovered_identified', t: 'pct', l: 'Gun recovered: offender identified', u: '%', min: 0, max: 100 },
+      { p: 'weapons.recovered_unidentified', t: 'pct', l: 'Gun recovered: no offender identified', u: '%', min: 0, max: 100 },
+      { p: 'weapons.stolen_if_recovered', t: 'pct', l: 'Stolen', u: '% of recovered guns', min: 0, max: 100, h: 'Origin is known only for recovered guns, as in police data' },
+      { p: 'weapons.privately_made_if_recovered', t: 'pct', l: 'Privately made (no serial number)', u: '% of recovered', min: 0, max: 100 },
+      { p: 'weapons.firearm_offence_share', t: 'pct', l: 'Firearm share of weapons offences', u: '%', min: 0, max: 100, h: 'Unlawful possession, carrying, prohibited person, unsafe storage, trafficking, reckless discharge' },
+      { p: 'weapons.possession_charge', t: 'pct', l: 'Possession charge added', u: '% of gun violence', min: 0, max: 100, h: 'When an offender is identified' },
+      { p: 'weapons.shots_fired_share', t: 'pct', l: 'Shots-fired calls', u: '% of non-crime', min: 0, max: 50 }] },
   { id: 'groups', title: 'Population groups and disparities', open: false,
     sum: s => s.groups.enabled ? s.groups.labels.map((l, i) => `${l} ×${s.groups.offending_rr[i]}`).join(' · ') : 'Off: no group variable',
     fields: [
@@ -192,6 +221,11 @@ function fieldHTML(f) {
       return `<div class="wide lbl" style="font-weight:600;font-size:14px">Analysis-ready tables</div>` + UNITS.map(([k, l, s]) => `<div class="field"><label class="check"><input type="checkbox" data-unit="${k}" ${spec.units.includes(k) ? 'checked' : ''} ${k === 'incident' ? 'disabled' : ''}><span>${l}<small>${s}</small></span></label></div>`).join('');
     }
     case 'note': return `<p class="note wide">${H(f.x)}</p>`;
+    case 'wnote': {
+      const ws = WEAPON_SETTINGS[spec.weapons.setting];
+      const src = spec.weapons.setting === 'canada' ? SOURCES.statcan2024 : spec.weapons.setting === 'us' ? SOURCES.fbi2019 + ' ' + SOURCES.fbi2018 : '';
+      return `<p class="note wide">${ws ? H(ws.note) : 'Custom values.'} Without a firearm, the weapon mix for homicide, robbery and serious assault follows US proportions (FBI 2018–2019) in every setting.${src ? `<br><small>${H(src)}</small>` : ''}</p>`;
+    }
     case 'groups': {
       if (!spec.groups.enabled) return '';
       const g = spec.groups;
@@ -318,6 +352,15 @@ function onInput(e) {
       renderForm(); return;
     }
     if (['layout', 'groups.enabled'].includes(el.dataset.p)) { renderForm(); return; }
+    if (el.dataset.p === 'weapons.setting') {
+      if (WEAPON_SETTINGS[spec.weapons.setting]) spec.weapons = { ...weaponSetting(spec.weapons.setting), enabled: spec.weapons.enabled };
+      renderForm(); return;
+    }
+    if (el.dataset.p.startsWith('weapons.') && el.dataset.p !== 'weapons.enabled' && spec.weapons.setting !== 'custom') {
+      spec.weapons.setting = 'custom';
+      const sel = document.querySelector('[data-p="weapons.setting"]'); if (sel) sel.value = 'custom';
+      const wn = document.querySelector('#sec-weapons .note.wide'); if (wn) wn.textContent = 'Custom values.';
+    }
   } else if (el.dataset.unit) {
     const u = el.dataset.unit;
     spec.units = el.checked ? [...new Set([...spec.units, u])] : spec.units.filter(x => x !== u);
@@ -385,7 +428,29 @@ function openRun(title) {
   runEl().hidden = false; $('#run-title').textContent = title;
   $('#run-log').innerHTML = ''; $('#run-checks').innerHTML = ''; $('#run-files').innerHTML = ''; $('#run-readme').textContent = '';
   $('#run-results').hidden = true; $('#usage').textContent = '';
+  $('#run-report').hidden = true;
   runEl().scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+// Pre-filled GitHub issue for the last run. Field names match .github/ISSUE_TEMPLATE/bug_report.yml.
+// Opening the link sends nothing: the user reviews the form on GitHub before submitting.
+function showReport() {
+  if (!runCtx) return;
+  const ri = runCtx.ri?.info || {};
+  const failed = (runCtx.checks || []).filter(c => c.pass === 'FALSE').map(c => `- ${c.check}: target ${c.target}, observed ${c.observed}, tolerance ${c.tolerance}`);
+  const what = [runCtx.error ? `Error: ${runCtx.error}` : '', $('#run-status').textContent.trim() ? `Status: ${$('#run-status').textContent.trim()}` : '',
+    failed.length ? `Failed checks:\n${failed.join('\n')}` : ''].filter(Boolean).join('\n\n');
+  const q = new URLSearchParams({
+    template: 'bug_report.yml',
+    title: `[run] ${runCtx.mode}: ${runCtx.error ? 'error' : failed.length ? failed.length + ' failed check(s)' : 'problem'}`,
+    mode: runCtx.mode,
+    version: `crimesynth ${APP_VERSION}; engine ${ri.engine_version || '?'}; seed ${spec.seed}; layout ${spec.layout}`,
+    environment: `${ri.r_version || 'webR'} (${ri.platform || '?'}); ${navigator.userAgent}`.slice(0, 400),
+    details: what.slice(0, 1500),
+  });
+  const a = $('#run-report');
+  a.href = `${REPO_URL}/issues/new?${q}`;
+  a.hidden = false;
 }
 
 async function collect({ genText, run, readmeText, agent }) {
@@ -421,6 +486,7 @@ function showResults({ files, checks, readme }) {
 
 async function runBase() {
   openRun('Generate in browser'); busy(true);
+  runCtx = { mode: 'Generate in browser' };
   try {
     if ((spec.free_text || '').trim()) log('Note: free-text features are not applied in this mode. Use Generate with Claude to include them.', 't');
     setStatus('Preparing…');
@@ -434,11 +500,13 @@ async function runBase() {
     if (run.status !== 'ok') { setStatus('Generation failed: see the log', false); return; }
     log(`Done in ${run.secs.toFixed(1)} s. Runs identical: ${run.deterministic}`, 't');
     const res = await collect({ genText, run });
+    Object.assign(runCtx, { checks: res.checks, ri: res.ri });
     showResults(res);
     setStatus(`Ready: ${res.files.size} files · ${run.deterministic ? 'two runs identical' : 'WARNING: runs differed'}`, false);
   } catch (err) {
     setStatus('Something went wrong', false); log(String(err?.message || err), 'fail');
-  } finally { busy(false); }
+    runCtx.error = String(err?.message || err);
+  } finally { busy(false); showReport(); }
 }
 
 async function runClaude() {
@@ -451,6 +519,7 @@ async function runClaude() {
   store.set('crimesynth.model', model);
   openRun('Generate with Claude'); busy(true);
   abort = new AbortController();
+  runCtx = { mode: `Generate with Claude (${model})` };
   try {
     setStatus('Preparing…');
     const { engine, protocol } = await loadAssets();
@@ -472,12 +541,14 @@ async function runClaude() {
     let readme = '';
     try { readme = await readText('README.md'); } catch (e) { /* none */ }
     const res = await collect({ genText: agent.genText, run: agent.lastRun, readmeText: readme.trim() ? readme : null, agent });
+    Object.assign(runCtx, { checks: res.checks, ri: res.ri });
     showResults(res);
     if (agent.summary) log('Summary: ' + agent.summary, 't');
     setStatus(agent.finished ? `Ready: ${res.files.size} files · checks and README by Claude (${model})` : 'Claude stopped before finishing: files are from its last successful run', false);
   } catch (err) {
     setStatus(err?.name === 'AbortError' || /Stopped/.test(err?.message) ? 'Stopped' : 'Something went wrong', false); log(String(err?.message || err), 'fail');
-  } finally { busy(false); abort = null; }
+    runCtx.error = String(err?.message || err);
+  } finally { busy(false); abort = null; showReport(); }
 }
 
 async function exportBundle() {
